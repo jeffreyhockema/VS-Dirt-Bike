@@ -7,3 +7,4 @@ obj/
 # python
 __pycache__/
 *.pyc
+sound-samples/
