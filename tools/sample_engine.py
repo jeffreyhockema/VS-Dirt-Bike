@@ -159,14 +159,14 @@ class Source:
             st[1:-1][bad] = ""
         self.state = st
 
-    def grain(self, i, pre, post):
-        a, c = self.ep[i] - pre, self.ep[i] + post
+    def grain(self, i, half):
+        """Cycle i's combustion under a Hann window two cycles long centred on it (the pitch-synchronous grain:
+        neighbouring grains at the same spacing sum back to the recording exactly)."""
+        a, c = self.ep[i] - half, self.ep[i] + half
         if a < 0 or c > len(self.y):
-            return None
-        g = self.y[a:c].copy()
-        g[:pre] *= np.sin(np.linspace(0, np.pi / 2, pre)) ** 2
-        g[pre:] *= np.cos(np.linspace(0, np.pi / 2, post)) ** 2
-        return g
+            return None, None
+        w = np.hanning(2 * half + 1)[:-1]
+        return self.y[a:c] * w, w
 
 
 # ====================================================================== resynthesis
@@ -195,7 +195,9 @@ def granular_loop(sources, state, rpm, seconds, rng, revs_per_cycle=2, pool=24, 
     per = per * N / per.sum()
     starts = np.concatenate([[0.0], np.cumsum(per)])[:-1]
     out = np.zeros(N)
+    wsum = np.zeros(N)
     last = -1
+    used_lv, used_rpm = [], []
     for k in range(m):
         j = int(rng.integers(len(use)))
         if len(use) > 1 and j == last:
@@ -203,16 +205,23 @@ def granular_loop(sources, state, rpm, seconds, rng, revs_per_cycle=2, pool=24, 
         last = j
         _, si, i = use[j]
         s = sources[si]
-        Ps = s.P[i]
-        pre = int(0.2 * min(Ps, per[k]))
-        post = int(max(1.5 * per[k], 1.0 * Ps))
-        g = s.grain(i, pre, post)
+        half = int(round(s.P[i]))
+        g, w = s.grain(i, half)
         if g is None:
             continue
+        used_lv.append(s.level[i])
+        used_rpm.append(s.rpm[i])
         if cut is not None and cut[k]:
             g = g * 0.08
-        idx = (int(round(starts[k])) - pre + np.arange(len(g))) % N
+        idx = (int(round(starts[k])) - half + np.arange(len(g))) % N
         np.add.at(out, idx, g)
+        np.add.at(wsum, idx, w)
+    # where grains pile up (target faster than the source) divide the overlap back out; where they thin out (slower)
+    # leave the gaps quieter, as a slower engine has longer quiet between its pulses
+    out /= np.maximum(wsum, 1.0)
+    # loudness: the recorded cycles' own level, plus the extra pulses per second when fired faster than recorded
+    target = np.median(used_lv) * np.sqrt(rpm / np.median(used_rpm))
+    out *= target / (np.sqrt(np.mean(out ** 2)) + 1e-12)
     return out, m, 60.0 * revs_per_cycle * sr / (N / m)
 
 
@@ -344,6 +353,75 @@ def build(name):
     print(f"  start / stop from {st['file']}; gain {g:.2f}")
 
 
+def replay(name, rec_file, t0, t1, out_prefix):
+    """A/B check: the rpm and throttle of a stretch of a recording, played back through the game's layer mix (the
+    same equal-power band and on/off crossfades as EngineAudio.Mix). Writes <prefix>-original.wav (the recording,
+    loudness-matched), <prefix>-ours.wav and <prefix>-timeline.csv. Any difference is the loops or the mixing."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gen_sounds as gs
+    v = VEHICLES[name]
+    s = Source(os.path.join(REC, rec_file), revs_per_cycle=v["revs_per_cycle"], idle_rpm=v["idle"], trim=(t0, t1))
+    sr = s.sr
+    on, off = list(v["on"]), list(v["off"])
+    layers = [f"on-{r}" for r in on] + ["idle"] + [f"off-{r}" for r in off] + ["limiter"]
+    lrpm = on + [v["idle"]] + off + [v["redline"]]
+    dt = 1 / 60
+    T = len(s.y) / sr
+    ft = np.arange(0, T, dt)
+    ct = (s.ep + s.P / 2) / sr
+    rpm = np.interp(ft, ct, s.rpm)
+    rising = np.interp(ft, ct, (s.slope > 600).astype(float))
+    load = np.zeros(len(ft))
+    for k in range(1, len(ft)):
+        load[k] = load[k - 1] + (rising[k] - load[k - 1]) * (1 - np.exp(-dt * 12))
+
+    def bands(first, count, total, r, w):
+        r0, rn = lrpm[first], lrpm[first + count - 1]
+        if r <= r0:
+            w[first] += total
+            return
+        if r >= rn:
+            w[first + count - 1] += total
+            return
+        for i in range(first, first + count - 1):
+            a, b = lrpm[i], lrpm[i + 1]
+            if r > b:
+                continue
+            f = np.log(r / a) / np.log(b / a)
+            w[i] += total * np.cos(f * np.pi / 2)
+            w[i + 1] += total * np.sin(f * np.pi / 2)
+            return
+
+    rows = []
+    for k in range(len(ft)):
+        w = np.zeros(len(layers))
+        bands(0, len(on), np.sin(load[k] * np.pi / 2), rpm[k], w)
+        bands(len(on), len(off) + 1, np.cos(load[k] * np.pi / 2), rpm[k], w)
+        p = np.clip(rpm[k] / np.array(lrpm), 0.5, 2.0)
+        rows.append([ft[k], 0, rpm[k], 1, load[k], 0, 0] + list(w) + list(p))
+    csv = out_prefix + "-trace.csv"
+    with open(csv, "w") as f:
+        f.write("t,speed,rpm,gear,load,limiter,air," + ",".join("w_" + x for x in layers) + "," +
+                ",".join("p_" + x for x in layers) + "\n")
+        for r in rows:
+            f.write(",".join(f"{x:.5f}" for x in r) + "\n")
+    import json
+    with open(csv + ".json", "w") as f:
+        json.dump({"vehicle": name, "layers": layers, "events": []}, f)
+    gs.preview(csv, out_prefix + "-ours.ogg")
+    ours, _ = sf.read(out_prefix + "-ours.ogg")
+    ours = ours[: len(s.y)]
+    orig = s.y * (gs.rms(ours) / gs.rms(s.y))
+    sf.write(out_prefix + "-ours.wav", ours.astype(np.float32), sr, subtype="PCM_16")
+    sf.write(out_prefix + "-original.wav", np.clip(orig, -1, 1).astype(np.float32), sr, subtype="PCM_16")
+    os.remove(out_prefix + "-ours.ogg")
+    with open(out_prefix + "-timeline.csv", "w") as f:
+        f.write("t,rpm,load\n")
+        for k in range(0, len(ft), 3):
+            f.write(f"{ft[k]:.2f},{rpm[k]:.0f},{load[k]:.2f}\n")
+    print(f"replay {rec_file} {t0}-{t1} s -> {out_prefix}-original.wav / -ours.wav")
+
+
 def plot_epochs(path, png):
     import matplotlib
     matplotlib.use("Agg")
@@ -406,6 +484,8 @@ if __name__ == "__main__":
         plot_track(a[1], opt.get("--png", "track.png"), int(opt.get("--stroke", 4)), int(opt.get("--cyl", 1)))
     elif a and a[0] == "--epochs":
         plot_epochs(a[1], opt.get("--png", "epochs.png"))
+    elif a and a[0] == "--replay":   # --replay atv FILE T0 T1 OUTPREFIX
+        replay(a[1], a[2], float(a[3]), float(a[4]), a[5])
     elif a and a[0] == "--fetch":
         fetch()
     elif a and a[0] == "--build":
