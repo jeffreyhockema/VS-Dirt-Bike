@@ -1,0 +1,245 @@
+using System;
+
+namespace DirtBike.Sim
+{
+    /// <summary>
+    /// One vehicle's engine sound set (0.303): which rpm each recorded loop was made at, the gearbox and the
+    /// overrun behaviour. Read from the entity type's <c>attributes.vehicle.engine</c>; the defaults are the dirt bike.
+    /// File names under <see cref="Sounds"/>: idle, on-&lt;rpm&gt;, off-&lt;rpm&gt;, limiter (loops), start, stop,
+    /// shift, pop1..popN (one-shots). tools/gen_sounds.py makes them.
+    /// </summary>
+    public sealed class EngineSpec
+    {
+        public string Sounds = "dirtbike:sounds/engine/dirtbike/";
+        public float IdleRpm = 1750, RedlineRpm = 11800;
+        /// <summary>The rpm the full-throttle (on-load) loops were made at, ascending.</summary>
+        public float[] OnRpm = { 2600, 4200, 6000, 8200, 10600 };
+        /// <summary>The rpm the closed-throttle (overrun) loops were made at, ascending, all above idle.</summary>
+        public float[] OffRpm = { 2800, 4300, 6500, 9500 };
+        /// <summary>Road speed at the redline in each gear, as a fraction of the vehicle's boost top speed.</summary>
+        public float[] Gears = { 0.22f, 0.34f, 0.47f, 0.62f, 0.80f, 1.06f };
+        /// <summary>Seconds of cut power while the gear changes (the "braap - braap" gap).</summary>
+        public float ShiftTime = 0.11f;
+        /// <summary>Afterfire pops on the overrun: about 10 x this per second right after closing the throttle at the redline.</summary>
+        public float PopRate = 0.25f;
+        public int Pops = 4;
+        /// <summary>Seconds from the start one-shot to the idle loop taking over.</summary>
+        public float StartTime = 1.3f;
+
+        public int LayerCount => OnRpm.Length + OffRpm.Length + 2;
+
+        /// <summary>Loop volume while the start one-shot plays: 0, then up over the last 0.35 s of StartTime.</summary>
+        public float StartFade(float sinceStart)
+        {
+            float f = (sinceStart - (StartTime - 0.35f)) / 0.35f;
+            return f < 0 ? 0 : f > 1 ? 1 : f;
+        }
+
+        /// <summary>Layer file names, in mixer order: on bands, idle, off bands, limiter.</summary>
+        public string LayerName(int i)
+        {
+            if (i < OnRpm.Length) return "on-" + (int)OnRpm[i];
+            i -= OnRpm.Length;
+            if (i == 0) return "idle";
+            i--;
+            if (i < OffRpm.Length) return "off-" + (int)OffRpm[i];
+            return "limiter";
+        }
+
+        /// <summary>The rpm a layer was made at.</summary>
+        public float LayerRpm(int i)
+        {
+            if (i < OnRpm.Length) return OnRpm[i];
+            i -= OnRpm.Length;
+            if (i == 0) return IdleRpm;
+            i--;
+            if (i < OffRpm.Length) return OffRpm[i];
+            return RedlineRpm;
+        }
+
+        /// <summary>Throws on a spec the mixer cannot use.</summary>
+        public void Validate()
+        {
+            if (!(IdleRpm > 0) || !(RedlineRpm > IdleRpm)) throw new ArgumentException("engine: idle must be > 0 and below redline");
+            if (OnRpm == null || OnRpm.Length == 0 || OffRpm == null || Gears == null || Gears.Length == 0)
+                throw new ArgumentException("engine: on, off and gears must be non-empty arrays");
+            for (int i = 1; i < OnRpm.Length; i++) if (!(OnRpm[i] > OnRpm[i - 1])) throw new ArgumentException("engine: on rpm must ascend");
+            for (int i = 0; i < OffRpm.Length; i++)
+                if (!(OffRpm[i] > (i == 0 ? IdleRpm : OffRpm[i - 1]))) throw new ArgumentException("engine: off rpm must ascend from idle");
+            for (int i = 0; i < Gears.Length; i++)
+                if (!(Gears[i] > (i == 0 ? 0 : Gears[i - 1]))) throw new ArgumentException("engine: gears must ascend");
+        }
+    }
+
+    /// <summary>What the engine sound needs from the ride each frame.</summary>
+    public struct EngineInput
+    {
+        public float Speed, Throttle, RearSlip, EngineLoad;
+        public bool Airborne, Boosting, Skimming;
+        /// <summary>The vehicle's boost top speed (gear speeds are fractions of it).</summary>
+        public float TopSpeed;
+    }
+
+    /// <summary>
+    /// Engine rpm, gearbox and the layer mix, without the game engine: the renderer plays it, the harness traces it.
+    /// The rpm follows the rear wheel through a sequential gearbox (shifts up near the redline on the throttle, down
+    /// when the revs sag), a slipping clutch at launch, and the engine free-revs when the rear wheel is unloaded
+    /// (in the air, planing). The mix crossfades the two loops recorded nearest the rpm (equal power), each pitched
+    /// by rpm / its own rpm (so a layer is never pitched far), and the throttle crossfades on-load against overrun.
+    /// </summary>
+    public sealed class EngineAudio
+    {
+        public readonly EngineSpec Spec;
+        public float Rpm, Load, Limiter;
+        public int Gear;
+        /// <summary>Per layer (Spec.LayerName order): volume weight 0..1 and pitch.</summary>
+        public readonly float[] Weight, Pitch;
+
+        // events of the last Update
+        public int ShiftedBy;            // +1 up, -1 down, 0 none
+        public int PopVariant = -1;      // 0-based, -1 none
+        public float PopPitch, PopVolume;
+
+        float shiftTimer, sinceShift = 10, overrunTime = 10, hadLoad;
+        bool wasFree;
+        readonly Random rng;
+
+        public EngineAudio(EngineSpec spec, int seed = 1)
+        {
+            Spec = spec ?? new EngineSpec();
+            Weight = new float[Spec.LayerCount];
+            Pitch = new float[Spec.LayerCount];
+            rng = new Random(seed);
+            Rpm = Spec.IdleRpm;
+        }
+
+        static float Exp1(float dt, float rate) => 1f - (float)Math.Exp(-dt * rate);
+        static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
+
+        float WheelRpm(int gear, float v, float top) => v / (Spec.Gears[gear] * top) * Spec.RedlineRpm;
+
+        public void Update(float dt, in EngineInput inp)
+        {
+            ShiftedBy = 0;
+            PopVariant = -1;
+            if (!(dt > 0)) return;
+            dt = Math.Min(dt, 0.1f);
+            float idle = Spec.IdleRpm, red = Spec.RedlineRpm;
+            float top = Math.Max(1f, inp.TopSpeed);
+            float thr = Clamp(inp.Throttle, 0, 1);
+            if (inp.Boosting) thr = 1;
+            int last = Spec.Gears.Length - 1;
+            // effective rear wheel speed: wheelspin turns the wheel faster than the bike moves
+            float v = Math.Abs(inp.Speed) * (1f + 2.5f * Clamp(inp.RearSlip, 0, 1));
+            bool free = inp.Airborne || (inp.Skimming && thr > 0.3f);
+            sinceShift += dt;
+
+            float target;
+            if (free)
+            {
+                target = thr > 0.3f ? red * 1.02f : idle * 1.15f;
+            }
+            else
+            {
+                if (wasFree)
+                {
+                    // touching down: the gearbox is in whatever gear suits the road speed
+                    while (Gear < last && WheelRpm(Gear, v, top) > red * 0.9f) Gear++;
+                    while (Gear > 0 && WheelRpm(Gear, v, top) < red * 0.4f) Gear--;
+                }
+                if (shiftTimer <= 0 && sinceShift > 0.3f)
+                {
+                    float r = WheelRpm(Gear, v, top);
+                    float up = red * (0.6f + 0.33f * thr);
+                    if (thr > 0.6f && Gear < last && r > up) { Gear++; shiftTimer = Spec.ShiftTime; sinceShift = 0; ShiftedBy = 1; }
+                    else if (Gear > 0 && r < red * 0.38f) { Gear--; sinceShift = 0; ShiftedBy = -1; }
+                }
+                float wheel = WheelRpm(Gear, v, top);
+                // slipping clutch: the engine holds launch revs until the wheel catches up
+                float clutch = idle + thr * 0.42f * (red - idle);
+                target = Math.Max(wheel, clutch);
+                if (target > red) target = red * 1.02f;
+            }
+            wasFree = free;
+
+            bool shifting = shiftTimer > 0;
+            if (shifting) shiftTimer -= dt;
+            float rate = free ? (target > Rpm ? 7f : 3.5f) : shifting ? 22f : 20f;
+            Rpm += (target - Rpm) * Exp1(dt, rate);
+            Rpm = Clamp(Rpm, idle * 0.85f, red);
+
+            // load: throttle, plus a working engine on climbs; nothing while the gear changes
+            float loadTarget = shifting ? 0f : Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
+            Load += (loadTarget - Load) * Exp1(dt, shifting ? 40f : 12f);
+            bool atLimiter = Rpm >= red * 0.985f && thr > 0.5f && target >= red;
+            Limiter += ((atLimiter ? 1f : 0f) - Limiter) * Exp1(dt, 14f);
+
+            Pops(dt, thr, red);
+            Mix();
+        }
+
+        void Pops(float dt, float thr, float red)
+        {
+            if (Spec.Pops <= 0) return;
+            float hi = (Rpm / red - 0.3f) / 0.7f;
+            float p;
+            if (thr > 0.5f)
+            {
+                hadLoad = Math.Min(1f, hadLoad + dt * 2f);
+                overrunTime = 0;
+                p = ShiftedBy > 0 ? Spec.PopRate * 0.25f : 0f;   // the odd crack on a power-cut upshift
+            }
+            else
+            {
+                overrunTime += dt;
+                if (overrunTime > 2.2f) hadLoad = 0;
+                p = hi <= 0 || hadLoad <= 0.2f ? 0f : Spec.PopRate * 10f * hi * (1f - overrunTime / 2.2f) * hadLoad * dt;
+            }
+            if (p > 0 && rng.NextDouble() < p)
+            {
+                PopVariant = rng.Next(Spec.Pops);
+                PopPitch = 0.9f + 0.22f * (float)rng.NextDouble();
+                PopVolume = (0.45f + 0.55f * (float)rng.NextDouble()) * (0.5f + 0.5f * Math.Max(0f, hi));
+            }
+        }
+
+        void Mix()
+        {
+            Array.Clear(Weight, 0, Weight.Length);
+            int nOn = Spec.OnRpm.Length, nOff = Spec.OffRpm.Length;
+            float wOn = (float)Math.Sin(Load * Math.PI / 2), wOff = (float)Math.Cos(Load * Math.PI / 2);
+            // the limiter loop only near the redline (the revs fall faster than the flag when the wheel bites)
+            float lim = Clamp(Limiter, 0, 1) * Clamp((Rpm / Spec.RedlineRpm - 0.9f) / 0.07f, 0, 1);
+            Bands(0, nOn, wOn * (float)Math.Cos(lim * Math.PI / 2));
+            Bands(nOn, nOff + 1, wOff);   // idle + off bands
+            Weight[Weight.Length - 1] = wOn * (float)Math.Sin(lim * Math.PI / 2);
+            for (int i = 0; i < Weight.Length; i++) Pitch[i] = Clamp(Rpm / Spec.LayerRpm(i), 0.5f, 2f);
+        }
+
+        /// <summary>Equal-power crossfade of the two layers (of a run of ascending rpm) around the rpm.</summary>
+        void Bands(int first, int count, float total)
+        {
+            if (total <= 0) return;
+            float r0 = Spec.LayerRpm(first), rn = Spec.LayerRpm(first + count - 1);
+            if (Rpm <= r0) { Weight[first] += total; return; }
+            if (Rpm >= rn) { Weight[first + count - 1] += total; return; }
+            for (int i = first; i < first + count - 1; i++)
+            {
+                float a = Spec.LayerRpm(i), b = Spec.LayerRpm(i + 1);
+                if (Rpm > b) continue;
+                float f = (float)(Math.Log(Rpm / a) / Math.Log(b / a));
+                Weight[i] += total * (float)Math.Cos(f * Math.PI / 2);
+                Weight[i + 1] += total * (float)Math.Sin(f * Math.PI / 2);
+                return;
+            }
+        }
+
+        /// <summary>Back to idle in first gear (engine started).</summary>
+        public void Reset()
+        {
+            Rpm = Spec.IdleRpm; Load = 0; Limiter = 0; Gear = 0;
+            shiftTimer = 0; sinceShift = 10; overrunTime = 10; hadLoad = 0; wasFree = false;
+            Mix();
+        }
+    }
+}

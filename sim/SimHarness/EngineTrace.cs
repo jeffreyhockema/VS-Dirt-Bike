@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using DirtBike.Sim;
+
+namespace SimHarness
+{
+    /// <summary>
+    /// Engine sound (0.303), offline: reads the <c>engine</c> block of a vehicle's entity json, rides a scripted lap
+    /// through <see cref="EngineAudio"/> and writes the per-frame layer mix (weights and pitches) plus the one-shot
+    /// events. <c>python tools/gen_sounds.py --preview trace.csv out.ogg</c> turns that into audio, mixed the way
+    /// the game mixes it.
+    /// </summary>
+    static class EngineTrace
+    {
+        public static string AssetsDir
+        {
+            get
+            {
+                string d = AppContext.BaseDirectory;
+                for (int i = 0; i < 10 && d != null; i++)
+                {
+                    string c = Path.Combine(d, "assets", "dirtbike");
+                    if (Directory.Exists(c)) return c;
+                    d = Path.GetDirectoryName(d.TrimEnd(Path.DirectorySeparatorChar));
+                }
+                return Path.Combine("assets", "dirtbike");
+            }
+        }
+
+        /// <summary>The engine spec of a vehicle, read like VehicleProfile reads it (missing keys keep the defaults).</summary>
+        public static EngineSpec Spec(string vehicle)
+        {
+            string text = Regex.Replace(File.ReadAllText(Path.Combine(AssetsDir, "entities", vehicle + ".json")), @"//[^\n]*", "");
+            var m = Regex.Match(text, @"\bengine\s*:\s*\{");
+            var s = new EngineSpec();
+            if (!m.Success) return s;
+            int start = m.Index + m.Length, depth = 1, i = start;
+            for (; i < text.Length && depth > 0; i++) depth += text[i] == '{' ? 1 : text[i] == '}' ? -1 : 0;
+            string b = text.Substring(start, i - 1 - start);
+            float Num(string k, float d)
+            {
+                var x = Regex.Match(b, @"\b" + k + @"\s*:\s*(-?\d+(?:\.\d+)?)");
+                return x.Success ? float.Parse(x.Groups[1].Value, CultureInfo.InvariantCulture) : d;
+            }
+            float[] Arr(string k, float[] d)
+            {
+                var x = Regex.Match(b, @"\b" + k + @"\s*:\s*\[([^\]]*)\]");
+                return x.Success ? x.Groups[1].Value.Split(',').Select(v => float.Parse(v.Trim(), CultureInfo.InvariantCulture)).ToArray() : d;
+            }
+            var snd = Regex.Match(b, @"\bsounds\s*:\s*""([^""]+)""");
+            if (snd.Success) s.Sounds = snd.Groups[1].Value;
+            s.IdleRpm = Num("idle", s.IdleRpm);
+            s.RedlineRpm = Num("redline", s.RedlineRpm);
+            s.OnRpm = Arr("on", s.OnRpm);
+            s.OffRpm = Arr("off", s.OffRpm);
+            s.Gears = Arr("gears", s.Gears);
+            s.ShiftTime = Num("shiftTime", s.ShiftTime);
+            s.PopRate = Num("popRate", s.PopRate);
+            s.Pops = (int)Num("pops", s.Pops);
+            s.StartTime = Num("startTime", s.StartTime);
+            s.Validate();
+            return s;
+        }
+
+        /// <summary>Where a sound of the spec lives on disk ("dirtbike:sounds/x/" -> assets/dirtbike/sounds/x/name.ogg).</summary>
+        public static string FilePath(EngineSpec s, string name)
+        {
+            string p = s.Sounds.Substring(s.Sounds.IndexOf(':') + 1);
+            return Path.Combine(AssetsDir, p.Replace('/', Path.DirectorySeparatorChar), name + ".ogg");
+        }
+
+        /// <summary>Flat soil with a 6-block kicker at x = 330..336 (dropping back to flat).</summary>
+        static TestTerrain Lap() => new FnTerrain("enginelap", (x, z) => x >= 330 && x < 336 ? x - 329 : 0);
+
+        sealed class Frame { public float T, Speed, Rpm, Load, Limiter; public int Gear; public float[] W, P; public bool Air; }
+
+        /// <summary>Scripted lap: idle, full throttle through the gears, overrun, boost over a kicker (free revs in the
+        /// air), land, overrun, brake to a stop, idle, engine off.</summary>
+        static (List<Frame> frames, List<(float t, string sound, float pitch, float vol)> events, EngineSpec spec) RunLap(string vehicle)
+        {
+            EngineSpec spec = Spec(vehicle);
+            var ride = new Ride(Lap(), Vehicles.Make(vehicle), 0.5, 0.5, Scenarios.East);
+            var eng = new EngineAudio(spec, 3);
+            eng.Reset();
+            var frames = new List<Frame>();
+            var events = new List<(float, string, float, float)> { (0f, "start", 1f, 1f) };
+            int phase = 0; double mark = 0; bool flew = false;
+            ride.Rider = (t, s) =>
+            {
+                var i = new BikeInput();
+                switch (phase)
+                {
+                    case 0: if (t > 1.8) phase = 1; break;                                       // idle
+                    case 1: i.Forward = true; if (t > 9) { phase = 2; mark = t; } break;          // through the gears
+                    case 2: if (t > mark + 2.2) phase = 3; break;                                 // overrun
+                    case 3:                                                                       // boost over the kicker
+                        i.Forward = true; i.Sprint = true;
+                        if (s.Airborne) flew = true;
+                        if (flew && !s.Airborne) { phase = 4; mark = t; }
+                        break;
+                    case 4: i.Forward = true; if (t > mark + 1.2) { phase = 5; mark = t; } break; // pull away
+                    case 5: if (t > mark + 1.6) phase = 6; break;                                 // overrun
+                    case 6: i.Backward = s.Speed > 0.5f; if (s.Speed <= 0.5f) { phase = 7; mark = t; } break; // brake
+                    case 7: if (t > mark + 2.2) phase = 8; break;                                 // idle
+                }
+                return i;
+            };
+            float dt = (float)ride.Dt;
+            while (phase < 8 && ride.T < 60)
+            {
+                ride.Run(dt);
+                BikeState c = ride.Sim.Cur;
+                var inp = new EngineInput
+                {
+                    Speed = c.Speed, Throttle = c.Throttle, RearSlip = c.RearSlip, EngineLoad = c.EngineLoad,
+                    Airborne = c.Airborne, Boosting = c.Boosting, Skimming = c.Skimming, TopSpeed = ride.Tuning.BoostMaxSpeed,
+                };
+                eng.Update(dt, inp);
+                float t = (float)ride.T;
+                float fade = spec.StartFade(t);
+                if (eng.ShiftedBy != 0) events.Add((t, "shift", 1f, eng.ShiftedBy > 0 ? 0.8f : 0.5f));
+                if (eng.PopVariant >= 0) events.Add((t, "pop" + (eng.PopVariant + 1), eng.PopPitch, eng.PopVolume));
+                frames.Add(new Frame
+                {
+                    T = t, Speed = c.Speed, Rpm = eng.Rpm, Load = eng.Load, Limiter = eng.Limiter, Gear = eng.Gear, Air = c.Airborne,
+                    W = eng.Weight.Select(w => w * fade).ToArray(), P = (float[])eng.Pitch.Clone(),
+                });
+            }
+            float end = frames.Count > 0 ? frames[^1].T : 0;
+            events.Add((end, "stop", 1f, 1f));
+            return (frames, events, spec);
+        }
+
+        /// <summary>--engine-trace &lt;out.csv&gt; [--vehicle name]: writes out.csv and out.csv.json.</summary>
+        public static int Run(string vehicle, string outPath)
+        {
+            var (frames, events, spec) = RunLap(vehicle);
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder("t,speed,rpm,gear,load,limiter,air");
+            int n = spec.LayerCount;
+            for (int i = 0; i < n; i++) sb.Append(",w_" + spec.LayerName(i));
+            for (int i = 0; i < n; i++) sb.Append(",p_" + spec.LayerName(i));
+            sb.Append('\n');
+            foreach (Frame f in frames)
+            {
+                sb.Append(string.Format(inv, "{0:F4},{1:F2},{2:F0},{3},{4:F3},{5:F3},{6}", f.T, f.Speed, f.Rpm, f.Gear + 1, f.Load, f.Limiter, f.Air ? 1 : 0));
+                foreach (float w in f.W) sb.Append(string.Format(inv, ",{0:F4}", w));
+                foreach (float p in f.P) sb.Append(string.Format(inv, ",{0:F4}", p));
+                sb.Append('\n');
+            }
+            File.WriteAllText(outPath, sb.ToString());
+            var js = new StringBuilder();
+            js.Append("{\"vehicle\":\"" + vehicle + "\",\"layers\":[");
+            js.Append(string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + spec.LayerName(i) + "\"")));
+            js.Append("],\"events\":[");
+            js.Append(string.Join(",", events.Select(e => string.Format(inv, "{{\"t\":{0:F4},\"sound\":\"{1}\",\"pitch\":{2:F3},\"volume\":{3:F3}}}", e.t, e.sound, e.pitch, e.vol))));
+            js.Append("]}");
+            File.WriteAllText(outPath + ".json", js.ToString());
+
+            // summary: one line per gear change and per phase of interest
+            Console.WriteLine($"{vehicle}: {frames.Count} frames ({frames[^1].T:F1} s), {events.Count(e => e.sound == "shift")} shifts, {events.Count(e => e.sound.StartsWith("pop"))} pops");
+            int lastGear = -1;
+            foreach (Frame f in frames)
+            {
+                if (f.Gear != lastGear) Console.WriteLine($"  t {f.T,5:F2}  gear {f.Gear + 1}  speed {f.Speed,5:F1}  rpm {f.Rpm,6:F0}");
+                lastGear = f.Gear;
+            }
+            Frame mx = frames.OrderByDescending(f => f.Rpm).First();
+            Console.WriteLine($"  max rpm {mx.Rpm:F0} at t {mx.T:F2} (air {mx.Air}), limiter max {frames.Max(f => f.Limiter):F2}");
+            return 0;
+        }
+
+        // ------------------------------------------------------------------ checks (Tests: S1)
+
+        /// <summary>Problems with a vehicle's engine sound: missing files, pitches far from a layer's own rpm,
+        /// non-equal-power mixes, rpm out of range, gears skipped.</summary>
+        public static List<string> Check(string vehicle, out string summary)
+        {
+            var bad = new List<string>();
+            EngineSpec spec = Spec(vehicle);
+            var names = Enumerable.Range(0, spec.LayerCount).Select(spec.LayerName).Concat(new[] { "start", "stop", "shift" })
+                                  .Concat(Enumerable.Range(1, spec.Pops).Select(i => "pop" + i));
+            foreach (string nm in names)
+                if (!File.Exists(FilePath(spec, nm))) bad.Add("missing " + nm + ".ogg");
+
+            var (frames, events, _) = RunLap(vehicle);
+            float maxPitchDev = 0, minPow = 9, maxPow = 0, maxRpm = 0;
+            int maxGear = 0; bool skipped = false; int prevGear = 0;
+            foreach (Frame f in frames.Where(f => f.T > spec.StartTime + 0.1f))
+            {
+                float pow = f.W.Sum(w => w * w);
+                minPow = Math.Min(minPow, pow); maxPow = Math.Max(maxPow, pow);
+                maxRpm = Math.Max(maxRpm, f.Rpm);
+                maxGear = Math.Max(maxGear, f.Gear);
+                if (Math.Abs(f.Gear - prevGear) > 1) skipped = true;
+                prevGear = f.Gear;
+                // a layer heard at more than 30% weight is pitched within 1/1.5..1.5 of its own rpm (above the idle range)
+                for (int i = 0; i < f.W.Length; i++)
+                    if (f.W[i] > 0.3f && f.Rpm > spec.IdleRpm * 1.2f)
+                        maxPitchDev = Math.Max(maxPitchDev, Math.Abs((float)Math.Log(f.P[i])));
+            }
+            if (minPow < 0.9f || maxPow > 1.1f) bad.Add($"mix power {minPow:F2}..{maxPow:F2}");
+            if (maxRpm > spec.RedlineRpm + 1) bad.Add($"rpm {maxRpm:F0} above redline");
+            if (maxPitchDev > Math.Log(1.5)) bad.Add($"pitch factor {Math.Exp(maxPitchDev):F2}");
+            if (maxGear < spec.Gears.Length - 1) bad.Add($"top gear {maxGear + 1} of {spec.Gears.Length} never reached");
+            if (skipped) bad.Add("gear skipped while riding");
+            int shifts = events.Count(e => e.sound == "shift");
+            summary = $"{vehicle}: {spec.LayerCount} layers, {shifts} shifts, top gear {maxGear + 1}/{spec.Gears.Length}, max rpm {maxRpm:F0}/{spec.RedlineRpm:F0}, pitch <= x{Math.Exp(maxPitchDev):F2}, power {minPow:F2}..{maxPow:F2}";
+            return bad;
+        }
+    }
+
+    static partial class Tests
+    {
+        static void S1_EngineSound()
+        {
+            var parts = new List<string>(); var bad = new List<string>();
+            foreach (string v in Vehicles.Names)
+            {
+                bad.AddRange(EngineTrace.Check(v, out string sum).Select(b => v + ": " + b));
+                parts.Add(sum);
+            }
+            Add("S1", "engine sound: files exist, gears, equal-power layer mix, small pitch factors", bad.Count == 0,
+                string.Join("; ", parts) + (bad.Count > 0 ? " | " + string.Join(", ", bad) : ""),
+                "all layer files, top gear reached, power 0.9..1.1, pitch within x1.5");
+        }
+    }
+}

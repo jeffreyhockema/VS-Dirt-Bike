@@ -37,9 +37,15 @@
 			},
 			wheelRadius: 0.4,
 			exhaust: { x: 25.7, y: 15.1, z: 4.4 },
-			engineLoop: "dirtbike:sounds/engine-loop-enduro.ogg",
-			engineRev: "dirtbike:sounds/engine-rev-enduro",
-			enginePitch: 1
+			// big four-stroke parallel twin, 270-degree crank
+			engine: {
+				sounds: "dirtbike:sounds/engine/enduro/",
+				idle: 1350, redline: 9600,
+				on: [2200, 3500, 5100, 7000, 9000],
+				off: [2100, 3300, 5100, 7800],
+				gears: [0.2, 0.32, 0.45, 0.6, 0.8, 1.06],
+				shiftTime: 0.16, popRate: 0.75, pops: 4, startTime: 1.55
+			}
 		}
 	},
 	behaviorConfigs: {

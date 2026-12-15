@@ -18,7 +18,8 @@ namespace DirtBike
     ///     set:   { WheelFront: 0.92, ... },    // absolute SimTuning values (geometry, suspension, model constants)
     ///     wheelRadius: 0.4,                    // drawn tyre radius, blocks (wheel spin, lean pivot)
     ///     exhaust: { x: 22.8, y: 14.3, z: 4.4 },  // muffler tip in model pixels (exhaust puffs)
-    ///     engineLoop: "dirtbike:sounds/engine-loop.ogg", engineRev: "dirtbike:sounds/engine-rev", enginePitch: 1
+    ///     engine: { sounds: "dirtbike:sounds/engine/dirtbike/", idle: 1750, redline: 11800,
+    ///               on: [...], off: [...], gears: [...], shiftTime, popRate, pops, startTime }   (see EngineSpec)
     /// }
     /// </code>
     /// Scaling (not replacing) the config values means a server that makes the dirt bike faster makes every vehicle
@@ -35,9 +36,8 @@ namespace DirtBike
         public float WheelRadius = 0.35f;
         /// <summary>Muffler tip, model pixels (x towards the rear, y up, z towards the left; the model centre is 8, 0, 8).</summary>
         public float ExhaustX = 22.8f, ExhaustY = 14.3f, ExhaustZ = 4.4f;
-        public string EngineLoop = "dirtbike:sounds/engine-loop.ogg";
-        public string EngineRev = "dirtbike:sounds/engine-rev";
-        public float EnginePitch = 1f;
+        /// <summary>Engine sound set (0.303); the default is the dirt bike's.</summary>
+        public EngineSpec Engine = new EngineSpec();
 
         static readonly Dictionary<string, VehicleProfile> cache = new Dictionary<string, VehicleProfile>();
         static readonly object cacheLock = new object();
@@ -70,10 +70,35 @@ namespace DirtBike
                 p.ExhaustY = ex["y"].AsFloat(p.ExhaustY);
                 p.ExhaustZ = ex["z"].AsFloat(p.ExhaustZ);
             }
-            p.EngineLoop = v["engineLoop"].AsString(p.EngineLoop);
-            p.EngineRev = v["engineRev"].AsString(p.EngineRev);
-            p.EnginePitch = v["enginePitch"].AsFloat(p.EnginePitch);
+            p.Engine = ReadEngine(v["engine"], code, log);
             return p;
+        }
+
+        static EngineSpec ReadEngine(JsonObject e, string code, ILogger log)
+        {
+            var s = new EngineSpec();
+            if (e == null || !e.Exists) return s;
+            try
+            {
+                s.Sounds = e["sounds"].AsString(s.Sounds);
+                if (!s.Sounds.EndsWith("/")) s.Sounds += "/";
+                s.IdleRpm = e["idle"].AsFloat(s.IdleRpm);
+                s.RedlineRpm = e["redline"].AsFloat(s.RedlineRpm);
+                s.OnRpm = e["on"].AsArray<float>(s.OnRpm);
+                s.OffRpm = e["off"].AsArray<float>(s.OffRpm);
+                s.Gears = e["gears"].AsArray<float>(s.Gears);
+                s.ShiftTime = e["shiftTime"].AsFloat(s.ShiftTime);
+                s.PopRate = e["popRate"].AsFloat(s.PopRate);
+                s.Pops = e["pops"].AsInt(s.Pops);
+                s.StartTime = e["startTime"].AsFloat(s.StartTime);
+                s.Validate();
+                return s;
+            }
+            catch (Exception ex)
+            {
+                log?.Warning("[dirtbike] {0}: bad engine sound block ({1}); using the dirt bike engine.", code, ex.Message);
+                return new EngineSpec();
+            }
         }
 
         static void ReadFields(JsonObject o, List<(FieldInfo, float)> into, string code, ILogger log)

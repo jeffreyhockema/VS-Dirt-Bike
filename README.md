@@ -93,7 +93,7 @@ Breaking is decided by the server, respects land claims, and is rate limited (ab
 **Feedback**
 - The bike leans into turns, pitches with slopes and jumps, and dips on landings.
 - Wheels spin with speed and the handlebars turn with your steering.
-- Procedurally made two-stroke engine sound that rises and falls through gears.
+- Layered engine sound for each vehicle (a 250 cc two-stroke, a 270° parallel twin, a 450 cc four-stroke single). Each one has idle, on-throttle and off-throttle loops recorded at several rpm, a real sequential gearbox (revs out, cuts power and drops on each upshift, blips on downshifts), the rev limiter bouncing in the air, a kick or electric start, the engine dying when you get off, gear-change clunks, afterfire pops when you shut the throttle, and Doppler on bikes that pass you. All of it is synthesised from a physical model of the exhaust, intake and engine block (`tools/gen_sounds.py`). You can listen to example laps in `docs/sound-previews/`.
 - Dust trail (roost on loose ground), water spray, exhaust puffs and landing thumps, with camera shake on big landings.
 - Chase camera and a km/h speedometer.
 
@@ -176,7 +176,7 @@ the material differences down. Setting `SlopeGravityFactor` to `0` makes hills n
 | `SpeedFov` | 10 | Degrees of field of view added at boost top speed (0 = off) |
 | `CameraLag` | 6 | How tightly the camera follows the bike's heading (higher = less swing in turns) |
 | `CameraFreeLookReturn` | 1.5 | Seconds without mouse movement before free look returns behind the bike |
-| `EngineVolume` / `ObstacleSoundVolume` | 0.55 / 1 | Engine volume, and rustle, branch and splash volume (0 = silent) |
+| `EngineVolume` / `ObstacleSoundVolume` | 0.55 / 1 | Engine volume (loops, start / stop, shifts, pops), and rustle, branch and splash volume (0 = silent) |
 | `Particles`, `CameraShake`, `ShowSpeedometer` | true | Presentation settings |
 
 Removed in 2.2.1 (unused; old files that still contain `SnapDownDistance`, `RampLaunchFactor` or `AllowWaterRiding` load fine and lose them on the next save).
@@ -193,14 +193,15 @@ set the `VINTAGE_STORY` environment variable to point it somewhere else.
 dotnet build -c Release
 ```
 
-This produces `bin/Release/dirtbike_0.302.0-pre.1.zip` (the version comes from `modinfo.json`; older zips in that folder are deleted). Drop it into `%APPDATA%/VintagestoryData/Mods`.
+This produces `bin/Release/dirtbike_0.303.0-pre.1.zip` (the version comes from `modinfo.json`; older zips in that folder are deleted). Drop it into `%APPDATA%/VintagestoryData/Mods`.
 
-Generated assets can be rebuilt with Python (needs `numpy`, `Pillow`, `soundfile`):
+Generated assets can be rebuilt with Python (needs `numpy`, `scipy`, `Pillow`, `soundfile`):
 
 ```
 python tools/gen_shape.py      # model + animations -> assets/dirtbike/shapes/entity/dirtbike.json
 python tools/gen_textures.py   # 16x16 textures     -> assets/dirtbike/textures/entity/dirtbike/
-python tools/gen_sounds.py     # engine sounds      -> assets/dirtbike/sounds/
+python tools/gen_sounds.py     # engine sounds      -> assets/dirtbike/sounds/engine/<vehicle>/
+python tools/gen_sounds.py --preview lap.csv lap.ogg   # mix a lap from SimHarness --engine-trace
 ```
 
 ## How it works (for tinkering)
@@ -232,8 +233,9 @@ is a thin layer around it. The longer design write-ups are in `docs/ride-physics
   stable filters.
 - **Suspension and hills.** `Surface` keeps hill-scale geometry (ramp feet, crests) and removes only block quantisation, so the shocks load with speed squared. Sharp lips launch: small kicks are soaked up (`SmallLipSoak` 0.6), big ones only by `LipSoak` (0.15), the compressed springs add `LipPop`, and Jump held into the lip skips the soak. In the air `HangGravityScale` lowers gravity near the apex; `GroundAdhesion` only catches small skips at cruising speed.
 - **Momentum steps.** `BikeSim.UpdateStepHeight` raises the step height the `Surface` treats as rideable from `StepHeight` to `MomentumStepHeight` with ground speed (held in the air, so a jump does not change it), capped below the terrain adapter's upward reach (`Reach.Up`, 3.6 blocks).
-- **Vehicle types.** `src/VehicleProfile.cs` reads `attributes.vehicle` from the entity type: `scale` multiplies `SimTuning` fields after the config is applied, `set` replaces them (wheelbase, footprint, `LeanFactor`, `CrossSlopeTilt`, `MinGrip`), plus the drawn wheel radius, exhaust position and engine sounds. Item code = entity code. `tools/gen_shape.py` builds all three models and `tools/gen_sounds.py` all engine sounds. The engine force is limited by power over speed.
+- **Vehicle types.** `src/VehicleProfile.cs` reads `attributes.vehicle` from the entity type: `scale` multiplies `SimTuning` fields after the config is applied, `set` replaces them (wheelbase, footprint, `LeanFactor`, `CrossSlopeTilt`, `MinGrip`), plus the drawn wheel radius, exhaust position and the `engine` sound block (see below). Item code = entity code. `tools/gen_shape.py` builds all three models and `tools/gen_sounds.py` all engine sounds. The engine force is limited by power over speed.
 - **Water.** `BikeSim` fords water up to `ShallowDepth` (1.1) with `FordDrag`, planes above `SkimMinSpeed` (35) losing `SkimDeceleration` (25), and otherwise sinks. `EntityBehaviorDirtBikePhysics` (`DeepWaterWatch`) asks for a dismount after about 0.3 s in deep water, and `DirtBikeSeat.CanMount` refuses mounting there.
+- **Engine sound.** `tools/gen_sounds.py` synthesises each engine from a physical model. Every firing sends a blowdown pressure pulse (steep front, turbulent rasp) down the exhaust. The exhaust is a digital waveguide: feedback combs for the header and the expansion-chamber reflections, saturation that grows with load, muffler resonances and tailpipe radiation. On top of that come intake pulses and air rush through the airbox, engine-block modes struck by each combustion, valve ticks and primary-gear whine. Cycle-to-cycle variation gives the lumpy idle and the two-stroke "ring-ding" on the overrun. Loops are exactly periodic: every random draw repeats every *m* cycles, so there is no crossfaded seam. The `engine` block in the entity json (`sounds`, `idle`, `redline`, `on`, `off`, `gears`, `shiftTime`, `popRate`, `pops`, `startTime`) lists the rpm each loop was made at. `sim/DirtBike.Sim/EngineAudio.cs` is the engine-free model of rpm, gearbox, clutch, free revving in the air and the mix: an equal-power crossfade between the two nearest loops, each pitched by rpm / its own rpm (never more than about ×1.45), with on-throttle against overrun crossfaded by load. `src/EngineSound.cs` plays it, stops silent layers, and adds the one-shots and Doppler. Recorded engine loops can replace the synthesised ones: drop files with the same names in and list their rpm.
 - **Foliage.** `src/ObstacleClassifier.cs` classes every block once per id; `src/ObstacleField.cs` turns the swept volume into the sim's `ObstacleResistance`, `ObstacleSpeedCap` and `ObstacleWobble` hooks; `src/ObstacleBreaker.cs` is the server side that breaks blocks; `src/ObstacleEffects.cs` plays sounds and particles.
 - **Camera.** `src/BikeChaseCamera.cs` applies the camera to the game and `src/ChaseCameraCore.cs` is the game-free camera maths (lag, FOV, free look, collision pull-in). Both read the same latched bike pose as the renderer.
 - **See-through.** `src/OcclusionCutaway.cs` hooks the chunk shader load (`chunkopaque`, `chunktopsoil`, `chunktransparent`) and adds a discard in a cone from the eye to the bike (`src/CutawayShader.cs` holds the GLSL, `src/CutawayMath.cs` the game-free geometry); uniforms are set when those programs are bound.
@@ -256,15 +258,17 @@ dotnet run -c Release --project sim/SimHarness -- --feel       # suspension, ram
 dotnet run -c Release --project sim/SimHarness -- --camera     # chase camera checks
 dotnet run -c Release --project sim/SimHarness -- --vehicles   # dirt bike / enduro / ATV side by side (speed, air, steps, turns, slopes, a real route)
 dotnet run -c Release --project sim/SimHarness -- --quick --vehicle atv   # any mode with a vehicle's profile from its entity json
+dotnet run -c Release --project sim/SimHarness -- --engine-trace lap.csv --vehicle enduro   # engine rpm / gear / layer mix over a scripted lap
 dotnet run -c Release --project sim/SimHarness -- --trace <terrain>@<speed> --out ride.csv   # per-tick CSV
 ```
 
 `--help` lists the other modes (`--profile`, `--bench`, `--set Tunable=value`).
 
-Current status (dirt bike): 66 of the 69 checks pass. The failures are the steep hillside route at 28 and 44 (a wheel sinks up to about 1.2 blocks into a step face while crawling or rolling back on the steepest slope; this predates 0.302) and the timing check X11, which only fails when other heavy processes share the machine (median about 180 µs per tick). With `--vehicle enduro` or `--vehicle atv` the suite also reports the dirt-bike calibration targets (top speed 28, jump 4.5 blocks, ramp air windows, cornering slip) as failures, as expected for a different vehicle.
+Current status (dirt bike): 68 of the 70 checks pass. The two failures are the steep hillside route at 28 and 44 (a wheel sinks up to about 1.2 blocks into a step face while crawling or rolling back on the steepest slope; this predates 0.302). The timing check X11 can also fail when other heavy processes share the machine (median about 180 µs per tick). S1 checks the engine sound of all three vehicles: every file exists, the top gear is reached, the mix keeps constant power and no loop is pitched far from its own rpm. With `--vehicle enduro` or `--vehicle atv` the suite also reports the dirt-bike calibration targets (top speed 28, jump 4.5 blocks, ramp air windows, cornering slip) as failures, as expected for a different vehicle.
 
 ## Changelog
 
+- **0.303.0-pre.1**: new engine sound. Each vehicle has its own synthesised engine: the dirt bike a 250 cc two-stroke, the enduro a 270° parallel twin, the ATV a 450 cc thumper. Sound comes from idle, on-throttle and overrun loops recorded at several rpm and crossfaded, instead of one loop pitched from 0.3× to 2.4×. It adds a sequential gearbox with power-cut upshifts and downshift blips, a slipping clutch at launch, free revs and a bouncing rev limiter in the air, kick or electric start, the engine dying on dismount, shift clunks, afterfire pops on the overrun (most on the ATV), and Doppler on passing bikes. Remote riders' throttle is estimated from their speed. Engine sounds now live in `assets/dirtbike/sounds/engine/<vehicle>/` and are configured by an `engine` block in the entity json (`engineLoop`, `engineRev` and `enginePitch` are gone). New harness mode `--engine-trace` and test S1; `tools/gen_sounds.py --preview` renders a lap to audio.
 - **0.302.0-pre.1**: two new vehicles, the Enduro (faster, heavier, planted at speed, rider + passenger) and the Sport ATV (no lean, body rolls with side slopes, rear slides in turns, grippier on ice, one seat), crafted from steel plates and two temporal gears each, with their own models and engine sounds. Ride feel: momentum climbing (2 blocks at about 15 blocks/s, 3 blocks from 24 blocks/s), MX-style air (springs pop the bike off lips, hang time near the apex, a slightly faster fall), ground adhesion only for small skips at cruising speed, longer and plusher suspension (`SuspensionTravel` 0.45), `MaxRampLaunchVelocity` 20. New config keys `MomentumStepHeight`, `MomentumStepFullSpeed`, `HangGravityScale`, `LipSoak`; untouched old `SuspensionTravel` and `MaxRampLaunchVelocity` values are upgraded (`ConfigVersion` 8).
 - **0.301.0-pre.1**: first public pre-release, renumbered for the ModDB (the 2.x entries below are the development history). Includes everything listed below.
 - **2.2.5**: the riding camera checks the spot it is about to view from: if that spot (with room for the edge of the view) is inside solid ground, rock or a trunk, it moves straight towards the rider until it is in the open, so it can no longer show the inside of the ground; it glides back out once there is room. Foliage still never pushes it.

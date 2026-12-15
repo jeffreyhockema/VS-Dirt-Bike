@@ -35,9 +35,15 @@
 			},
 			wheelRadius: 0.3,
 			exhaust: { x: 23.6, y: 9.5, z: 3.7 },
-			engineLoop: "dirtbike:sounds/engine-loop-atv.ogg",
-			engineRev: "dirtbike:sounds/engine-rev-atv",
-			enginePitch: 1
+			// 450 cc four-stroke single (thumper)
+			engine: {
+				sounds: "dirtbike:sounds/engine/atv/",
+				idle: 1650, redline: 10400,
+				on: [2400, 3900, 5700, 7800, 10000],
+				off: [2600, 4000, 6100, 9000],
+				gears: [0.26, 0.4, 0.56, 0.78, 1.06],
+				shiftTime: 0.13, popRate: 1.0, pops: 4, startTime: 1.55
+			}
 		}
 	},
 	behaviorConfigs: {

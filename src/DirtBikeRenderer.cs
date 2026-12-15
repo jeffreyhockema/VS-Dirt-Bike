@@ -30,9 +30,8 @@ namespace DirtBike
         readonly BlockPos tmpPos = new BlockPos(0, 0, 0, 0);
 
         // sound
-        ILoadedSound engineSound;
-        bool engineSoundFailed;
-        float rpm, wet, ford;
+        EngineSound engine;
+        float wet, ford;
         bool wasOccupied;
 
         // particles
@@ -235,97 +234,64 @@ namespace DirtBike
             bool occupied = bike.Rider != null;
             DirtBikeConfig cfg = Cfg;
 
-            if (occupied && !wasOccupied)
+            if (occupied != wasOccupied)
             {
-                capi.World.PlaySoundAt(new AssetLocation(bike.Profile.EngineRev), pose.X, pose.BaseY, pose.Z, null, true, 32, cfg.EngineVolume);
-                rpm = 0.6f;
-            }
-            wasOccupied = occupied;
-
-            if (occupied && engineSound == null && !engineSoundFailed && cfg.EngineVolume > 0)
-            {
-                engineSound = capi.World.LoadSound(new SoundParams
+                if (occupied)
                 {
-                    Location = new AssetLocation(bike.Profile.EngineLoop),
-                    ShouldLoop = true,
-                    DisposeOnFinish = false,
-                    Position = new Vec3f((float)pose.X, (float)pose.BaseY + 0.5f, (float)pose.Z),
-                    Range = 48,
-                    ReferenceDistance = 4,
-                    Volume = 0.01f,
-                    SoundType = EnumSoundType.Entity,
-                });
-                if (engineSound == null) engineSoundFailed = true;
-                else engineSound.Start();
+                    engine?.Dispose();
+                    engine = cfg.EngineVolume > 0 ? new EngineSound(capi, bike.Profile.Engine, (int)entity.EntityId) : null;
+                    engine?.Start(pose.X, pose.BaseY, pose.Z, cfg.EngineVolume);
+                }
+                else StopEngineSound(pose.X, pose.BaseY, pose.Z);
+                wasOccupied = occupied;
             }
+            if (engine == null) return;
 
-            if (engineSound == null) return;
-
-            if (!occupied)
-            {
-                StopEngineSound();
-                return;
-            }
-
-            // Engine rpm: four virtual gears give the familiar rising/falling "braaap" while accelerating
-            double max = cfg.MaxSpeed;
-            double frac = Math.Abs(pose.Speed) / Math.Max(1, max);
-            float throttle = pose.Throttle;
-            float target;
-            if (pose.Airborne && throttle > 0.5f) target = 1.05f;
-            else
-            {
-                double g = frac * 4;
-                int gear = Math.Min(3, (int)g);
-                double inGear = gear >= 3 ? (frac * 4 - 3) / 1.6 : g - gear;
-                target = (float)(0.42 + 0.55 * GameMath.Clamp(inGear, 0, 1.2));
-                if (frac < 0.05) target = 0.2f + 0.25f * throttle; // idle / revving at a standstill
-                else target += 0.08f * throttle;
-                // wheelspin: the engine flares above what the road speed says
-                if (pose.RearSlip > 0.1f && throttle > 0.3f) target = Math.Max(target, 0.6f + 0.55f * Math.Min(1f, pose.RearSlip));
-                // lugging up a climb: the engine bogs down (lower revs) while working hard
-                target -= 0.12f * pose.EngineLoad;
-            }
-            // planing across water the rear wheel has no bite: the engine screams on the throttle
-            if (pose.Skimming && throttle > 0.3f) target = Math.Max(target, 0.95f);
-            rpm += (target - rpm) * Exp1(dt, 9f);
-
-            // water: muffled and lower while fording, cut once the bike is under (2.1)
+            // water: lower and muffled while fording, cut once the bike is under (2.1)
             float wetTarget = pose.InDeepWater ? 1f : 0f;
             float fordTarget = pose.OnWater && !pose.Skimming && !pose.InDeepWater ? 1f : 0f;
             wet += (wetTarget - wet) * Exp1(dt, 12f);
             ford += (fordTarget - ford) * Exp1(dt, 6f);
 
-            engineSound.SetPosition((float)pose.X, (float)pose.BaseY + 0.5f, (float)pose.Z);
-            engineSound.SetPitch(GameMath.Clamp((0.55f + rpm * 1.45f) * (1f - 0.18f * ford) * bike.Profile.EnginePitch, 0.3f, 2.4f));
-            float level = 0.45f + 0.55f * GameMath.Clamp(rpm, 0, 1) + 0.2f * pose.EngineLoad;
-            engineSound.SetVolume(cfg.EngineVolume * level * (1f - 0.5f * ford) * (1f - wet));
+            EntityPlayer self = Self;
+            var phys = bike.Physics;
+            engine.Update(new EngineSound.Frame
+            {
+                Pose = pose,
+                Dt = dt,
+                Volume = cfg.EngineVolume * (1f - 0.5f * ford) * (1f - wet),
+                PitchScale = 1f - 0.12f * ford,
+                TopSpeed = (float)(phys?.Tuning.BoostMaxSpeed ?? cfg.BoostMaxSpeed),
+                EstimateThrottle = phys == null || !phys.LocallySimulated,
+                ListenerOnBoard = self?.MountedOn?.Entity == entity,
+                Listener = self?.CameraPos,
+            });
         }
 
         /// <summary>
-        /// The engine skips BeforeRender for a frustum-culled / out-of-range bike, so the loop would keep playing at
-        /// its last place after the rider got off. Called from the bike's client game tick while it is not rendered:
-        /// stops the loop when nobody sits on it, otherwise keeps it at the bike's position.
+        /// The engine skips BeforeRender for a frustum-culled / out-of-range bike, so the loops would keep playing at
+        /// their last place after the rider got off. Called from the bike's client game tick while it is not rendered:
+        /// stops the engine when nobody sits on it, otherwise keeps it at the bike's position.
         /// </summary>
         public void UpdateSoundCulled()
         {
-            if (engineSound == null) return;
+            if (engine == null) return;
+            EntityPos p = entity.Pos;
             if (bike?.Rider == null)
             {
                 wasOccupied = false;
-                StopEngineSound();
+                StopEngineSound(p.X, p.Y, p.Z);
                 return;
             }
-            EntityPos p = entity.Pos;
-            engineSound.SetPosition((float)p.X, (float)p.Y + 0.5f, (float)p.Z);
+            engine.SetPosition(p.X, p.Y, p.Z);
         }
 
-        void StopEngineSound()
+        void StopEngineSound(double x, double y, double z)
         {
-            if (engineSound == null) return;
-            engineSound.Stop();
-            engineSound.Dispose();
-            engineSound = null;
+            if (engine == null) return;
+            engine.Stop(x, y, z, Cfg.EngineVolume);
+            engine.Dispose();
+            engine = null;
         }
 
         // ================================================================== particles
@@ -481,7 +447,8 @@ namespace DirtBike
 
         public override void Dispose()
         {
-            StopEngineSound();
+            engine?.Dispose();
+            engine = null;
             base.Dispose();
         }
     }
