@@ -1,0 +1,26 @@
+[
+	{
+		// The leather color picks the paint job. Temporal gear = the "engine" (it is a cheat bike, after all).
+		ingredientPattern: "_L_,PGP,P_P",
+		ingredients: {
+			"L": { type: "item", code: "game:leather-normal-*", name: "color", allowedVariants: ["red", "blue", "green", "orange", "yellow", "black"] },
+			"P": { type: "item", code: "game:metalplate-iron" },
+			"G": { type: "item", code: "game:gear-temporal" }
+		},
+		width: 3,
+		height: 3,
+		output: { type: "item", code: "dirtbike:dirtbike-{color}" }
+	},
+	{
+		// Plain leather makes the classic red bike
+		ingredientPattern: "_L_,PGP,P_P",
+		ingredients: {
+			"L": { type: "item", code: "game:leather-normal-plain" },
+			"P": { type: "item", code: "game:metalplate-iron" },
+			"G": { type: "item", code: "game:gear-temporal" }
+		},
+		width: 3,
+		height: 3,
+		output: { type: "item", code: "dirtbike:dirtbike-red" }
+	}
+]

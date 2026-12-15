@@ -1,0 +1,84 @@
+{
+	code: "enduro",
+	class: "EntityDirtBike",
+	tags: ["inanimate", "vehicle"],
+	variantgroups: [
+		{ code: "color", states: ["red", "blue", "green", "orange", "yellow", "black"] }
+	],
+	weight: 190,
+	hitboxSize: { x: 0.95, y: 1.7 },
+	selectionBoxSize: { x: 1.8, y: 1.35 },
+	attributes: {
+		shouldSwivelFromMotion: false,
+		// Big adventure bike: fast and planted, heavier in the air. "scale" multiplies the server's dirtbike.json
+		// values (so a server that tunes the dirt bike tunes this in proportion); "set" is the bike's own geometry.
+		vehicle: {
+			scale: {
+				MaxSpeed: 1.25, BoostMaxSpeed: 1.2,
+				EnginePower: 1.45, BoostEnginePower: 1.42,
+				TurnRateLowSpeed: 0.85, TurnRateHighSpeed: 0.8,
+				JumpMinVelocity: 0.85, JumpMaxVelocity: 0.8,
+				MaxRampLaunchVelocity: 0.85,
+				GroundAdhesion: 1.3,
+				SuspensionTravel: 1.1, SuspensionFrequency: 0.88,
+				MaxLeanDegrees: 0.9,
+				LipSoak: 2.0,
+				HangGravityScale: 1.27,
+				LateralGripBoost: 1.07,
+				MaxSlipAngleDegrees: 0.8,
+				WheelieMaxDegrees: 0.67,
+				AirPitchResponse: 1.3
+			},
+			set: {
+				WheelFront: 0.92, WheelRear: -0.86,
+				NoseOffset: 1.15, TailOffset: -1.1,
+				FootprintHalfWidth: 0.3,
+				CgHeight: 0.5
+			},
+			wheelRadius: 0.4,
+			exhaust: { x: 25.7, y: 15.1, z: 4.4 },
+			engineLoop: "dirtbike:sounds/engine-loop-enduro.ogg",
+			engineRev: "dirtbike:sounds/engine-rev-enduro",
+			enginePitch: 1
+		}
+	},
+	behaviorConfigs: {
+		seatable: {
+			seats: [
+				{
+					seatId: "rider", apName: "RiderAP", controllable: true, eyeHeight: 1.45,
+					attributes: { riderPos: { x: -0.32, y: 0.49, z: 0 }, animation: "rideelk-idle" }
+				},
+				{
+					seatId: "passenger", apName: "PassengerAP", controllable: false, eyeHeight: 1.45,
+					attributes: { riderPos: { x: -0.86, y: 0.51, z: 0 }, animation: "rideelk-idle" }
+				}
+			]
+		}
+	},
+	client: {
+		renderer: "DirtBikeRenderer",
+		size: 1,
+		shape: { base: "dirtbike:entity/enduro" },
+		textures: {
+			"plastic": { base: "dirtbike:entity/dirtbike/plastic-{color}" }
+		},
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "interpolateposition" },
+			{ code: "seatable" }
+		],
+		animations: [
+			{ code: "wheelspinfront", animation: "wheelspinfront", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "wheelspinrear", animation: "wheelspinrear", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "steer", animation: "steer", animationSpeed: 0, weight: 1, blendMode: "Add" }
+		]
+	},
+	server: {
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "seatable" }
+		]
+	},
+	sounds: { }
+}

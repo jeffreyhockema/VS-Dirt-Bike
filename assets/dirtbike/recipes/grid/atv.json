@@ -1,0 +1,25 @@
+[
+	{
+		// Tier 2: steel plates and two temporal gears. The leather color picks the paint job.
+		ingredientPattern: "_L_,SGS,SGS",
+		ingredients: {
+			"L": { type: "item", code: "game:leather-normal-*", name: "color", allowedVariants: ["red", "blue", "green", "orange", "yellow", "black"] },
+			"S": { type: "item", code: "game:metalplate-steel" },
+			"G": { type: "item", code: "game:gear-temporal" }
+		},
+		width: 3,
+		height: 3,
+		output: { type: "item", code: "dirtbike:atv-{color}" }
+	},
+	{
+		ingredientPattern: "_L_,SGS,SGS",
+		ingredients: {
+			"L": { type: "item", code: "game:leather-normal-plain" },
+			"S": { type: "item", code: "game:metalplate-steel" },
+			"G": { type: "item", code: "game:gear-temporal" }
+		},
+		width: 3,
+		height: 3,
+		output: { type: "item", code: "dirtbike:atv-red" }
+	}
+]

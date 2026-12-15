@@ -1,0 +1,44 @@
+{
+	code: "dirtbike",
+	class: "ItemDirtBike",
+	variantgroups: [
+		{ code: "color", states: ["red", "blue", "green", "orange", "yellow", "black"] }
+	],
+	shape: { base: "dirtbike:entity/dirtbike" },
+	textures: {
+		"plastic": { base: "dirtbike:entity/dirtbike/plastic-{color}" }
+	},
+	attributes: {
+		handbook: {
+			groupBy: ["dirtbike-*"]
+		}
+	},
+	heldTpIdleAnimation: "holdunderarm",
+	maxstacksize: 1,
+	materialDensity: 600,
+	creativeinventory: { "general": ["*"], "items": ["*"], "tools": ["*"] },
+	guiTransform: {
+		translation: { x: 2, y: 4, z: 0 },
+		rotation: { x: -25, y: -40, z: -180 },
+		origin: { x: 0.5, y: 0.6, z: 0.5 },
+		scale: 0.62
+	},
+	fpHandTransform: {
+		translation: { x: 0, y: 0, z: 0.4 },
+		rotation: { x: 0, y: -60, z: 0 },
+		origin: { x: 0.5, y: 0.5, z: 0.5 },
+		scale: 0.75
+	},
+	tpHandTransform: {
+		translation: { x: -0.9, y: 0.1, z: -0.6 },
+		rotation: { x: -10, y: 100, z: 0 },
+		origin: { x: 0.5, y: 0.3, z: 0.5 },
+		scale: 0.4
+	},
+	groundTransform: {
+		translation: { x: 0, y: 0, z: 0 },
+		rotation: { x: 0, y: 0, z: 0 },
+		origin: { x: 0.5, y: 0, z: 0.5 },
+		scale: 1.6
+	}
+}

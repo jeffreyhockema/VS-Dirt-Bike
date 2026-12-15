@@ -1,0 +1,281 @@
+# Dirt Bike — a Vintage Story mod (1.22)
+
+Rideable off-road vehicles built for covering big distances fast, with forgiving arcade physics: a dirt bike, a big
+enduro (adventure bike) and a sport ATV (quad). They ride blocky terrain like smooth dirt on long-travel suspension,
+carry momentum up 2 and 3 block steps, hang in the air off real ramps, feel hills and different surfaces, slide when
+they run out of grip, ford shallow water and skim short stretches of deep water at boost speed, plow through foliage,
+and shrug off crashes.
+
+## In game
+
+**The vehicles**
+| | Dirt Bike | Enduro | Sport ATV |
+|---|---|---|---|
+| Top speed / boost (blocks/s) | 28 / 44 | 35 / 53 | 27 / 42 |
+| Character | light, the best jumper | heavy and planted at speed, lower jumps (about 2.8 blocks full jump), levels out quickly in the air | no lean (the body rolls a little outwards and follows side slopes), the rear steps out in hard turns, keeps some grip on ice |
+| Seats | rider + passenger | rider + passenger | rider only |
+| Size | slips through 1-block gaps | slips through 1-block gaps | too wide for 1-block gaps |
+
+The enduro and ATV scale the server's config: a server that makes the dirt bike faster makes them faster in the same
+proportion. Their own differences live in `attributes.vehicle` of `assets/dirtbike/entities/enduro.json` and `atv.json`.
+
+**Getting one**
+- Creative: search "Dirt Bike", "Enduro" or "Sport ATV" (six colors each).
+- Survival (3×3 grid). In every recipe the leather (normal) color picks the paint, and plain leather gives red:
+  ```
+  Dirt Bike         Enduro            Sport ATV
+  .  L  .           .  L  .           .  L  .       L = leather    G = temporal gear
+  P  G  P           S  G  S           S  G  S       P = iron plate S = steel plate
+  P  .  P           C  G  C           S  G  S       C = steel chain
+  ```
+
+**Using it**
+| Action | Control |
+|---|---|
+| Place | Right-click a block with the bike item (it faces where you look) |
+| Ride | Right-click the vehicle. The front seat drives; on the bikes a second player can hop on the back |
+| Throttle / brake, then reverse | W / S |
+| Steer | A / D |
+| Boost | Sprint key + W (28 → 44 blocks/s, about 100 → 160 km/h) |
+| Jump | Tap Space to hop; hold to compress the suspension, release for a big jump (up to about 4.5 blocks). At the lip of a ramp, hold Jump and release it right there for a preload jump |
+| In the air | W tilts the nose down, S tilts it up; you keep some steering and a little throttle |
+| Get off | Sneak |
+| Camera | The camera key still works while riding |
+| Pick up | Shift + right-click an empty bike |
+
+**How it rides**
+- The terrain is treated as smooth dirt. Block stairs ride like a slope, a single block is a mound, slabs are gentle slopes. The suspension soaks up what is left and bottoms out with a thump on hard landings.
+- Momentum climbing. At a crawl anything taller than `StepHeight` (1.25 blocks) is a wall. With speed the vehicle rolls up taller steps: about 2 blocks at 15 blocks/s and up to `MomentumStepHeight` (3 blocks) from `MomentumStepFullSpeed` (24 blocks/s). Each step costs speed, and anything taller stays a wall.
+- Hills cost speed, and going downhill gains it. The engine is power-limited, so a climb at speed bleeds speed off and the engine bogs. Good ground climbs a block staircase at about two thirds of top speed. Steep or slippery slopes (snow, ice) need a run-up, and ice cannot be climbed from a standstill.
+- The shocks load up at the base of a ramp or dip, more the faster you are (they bottom out at boost speed), and release at a crest or lip. At a sharp lip the rider soaks up part of the lift, unless Jump is held: holding Jump into the lip and releasing it there pops you higher.
+- Surfaces differ. Grip, drag and how far the wheels sink depend on the block under each wheel:
+
+  | Surface | Blocks | Effect |
+  |---|---|---|
+  | Hard | stone, ore, brick, metal, paths, packed dirt | solid grip, low drag |
+  | Soil | dirt, grass, forest floor | best grip |
+  | Gravel | gravel | a little slower and looser |
+  | Sand | sand | slow, wheelspin |
+  | Snow | snow blocks and layers | heavy drag, needs a run-up |
+  | Ice | ice, glacier ice | almost no grip, you slide, cannot climb |
+  | Mud | peat, clay, farmland, muddy gravel | heavy and slow |
+  | Wood | planks, logs | good grip, low drag |
+  | Foliage | leaves or plants as floor | soft and slow |
+  | Water | the bed of a ford (see below) | heavy drag, looser grip |
+
+- Too much throttle on loose ground spins the rear wheel and throws up dirt. In hard corners on sand, snow or ice, or at boost speed, the rear slides out. Slides are limited and always recover.
+- Water. You cannot ride on top of lakes. Water up to about 1.1 blocks deep is a ford: you drive along the bed with extra drag (more at speed), less grip and a big spray. At boost speed you can skim across a short stretch of deep water (you need to stay above about 35 blocks/s, and you lose speed fast, so it is a gap, not a lake). In deeper water you are dismounted and swim. The bike sinks to the bed, cannot be mounted there, and can be picked up with shift + right-click. A riderless bike that rolls into deep water sinks too.
+- Air. Small bumps keep the bike planted at cruising speed; at high and boost speed rollers give short real air, and ramps always launch. Off a lip the springs pop the bike up, it hangs near the top of the arc (`HangGravityScale`) and drops a little faster than plain gravity, and the long-travel suspension soaks up the landing.
+- The camera and rider follow a calmer line than the bike, so you see the bike work under you while the view stays steady.
+
+**Foliage**
+What the bike pushes through depends on what it is. `RideThroughLeaves` must be on (off gives vanilla leaf walls again).
+
+| Class | Examples | Effect |
+|---|---|---|
+| Grass and plants | tall grass, flowers, ferns, mushrooms, vines | tiny drag, a swish at speed, never breaks |
+| Leaves | tree leaves | moderate drag per block; grown leaves can break above about 12 blocks/s, more often the faster you go |
+| Branchy leaves | branchy leaves | heavy drag, wobble and a jolt; grown ones can break above about 24 blocks/s, and drop sticks |
+| Bushes | wild berry bushes | slow you to a crawl (about 6 blocks/s) and only break if `BreakBushes` is on |
+| Protected | crops, saplings, planted bushes and fruit trees, placed (player-built) leaves | tiny drag, never break |
+| Solid plants | stumps and other solid plants and wood | walls, as before |
+
+Breaking is decided by the server, respects land claims, and is rate limited (about 8 blocks per second per bike). Slow pushing never breaks anything. You get rustle, branch and splash sounds and falling leaf and twig particles; `ObstacleSoundVolume` sets their volume.
+
+**What makes it forgiving**
+- No damage, and you are never thrown off.
+- Walls: glancing hits scrape you along the wall and turn you to follow it. Head-on hits just stop you, with no bounce.
+- Always lands on its wheels. Landing sideways still keeps most of your speed.
+- Plows through leaves, branches and bushes (slowed, and some leaves break); tree trunks still block you.
+- If the terrain ahead has not loaded yet, the bike brakes to walking pace before the edge instead of falling into it.
+- A riderless bike rolls, falls and floats, then goes to sleep until something changes under it.
+
+**Feedback**
+- The bike leans into turns, pitches with slopes and jumps, and dips on landings.
+- Wheels spin with speed and the handlebars turn with your steering.
+- Procedurally made two-stroke engine sound that rises and falls through gears.
+- Dust trail (roost on loose ground), water spray, exhaust puffs and landing thumps, with camera shake on big landings.
+- Chase camera and a km/h speedometer.
+
+**Camera**
+- Mounting as the driver switches you to third person with a chase camera, and getting off restores your previous view. The camera key still works while riding.
+- The camera swings behind you with a lag in turns, widens the field of view with speed, dips on landings, and stays above the ground: it rises over hills behind you and moves in when solid ground, rock or a trunk is in the way. Leaves, branches, bushes and plants between you and the camera are cut away instead (`CameraSeeThrough`), so forests don't push the camera onto your head.
+- Move the mouse to look around the bike; it swings back behind after about 1.5 seconds without mouse movement.
+- Set `ForceThirdPerson` to `false` to keep your own view, or `ChaseCamera` to `false` for the vanilla camera.
+
+**Known limitations**
+- At speed the wheels can sit up to about half a block inside a block edge (more on steep side slopes at a crawl).
+- After a hard landing at boost speed, the camera line can float above the bike for a moment.
+- Crawling over single steps is bumpy by design.
+- Boosting over rough ground bottoms out the suspension often, by design.
+- Steep faces from a standstill are marginal; you may wheelie.
+- Skimming over deep water needs boost speed.
+- Other players' bikes are drawn from an estimate based on network data, so they can look slightly different from what the driver sees, and other players do not see your water or skim state in the pose.
+
+## Config
+
+Two files, both in `VintagestoryData/ModConfig/`:
+
+- `dirtbike.json` (server, or single player) is created on first start and holds everything. The server sends it
+  to every client, so multiplayer uses the server's physics numbers. If the file cannot be parsed, the mod keeps
+  it untouched, saves a copy as `dirtbike.json.bak`, logs an error and runs on the defaults until you fix it.
+- `dirtbike-client.json` (each player's own client) holds only the presentation keys: `ChaseCamera`,
+  `ForceThirdPerson`, `CameraDistance`, `CameraHeight`, `SpeedFov`, `CameraLag`, `CameraFreeLookReturn`,
+  `CameraCollision`, `CameraSeeThrough`, `CameraSeeThroughRadius`, `EngineVolume`, `ObstacleSoundVolume`,
+  `Particles`, `CameraShake`, `ShowSpeedometer`, `MaxLeanDegrees`. On that client these override the server's
+  values for the same keys. It is created on first join: in single player it is seeded from your `dirtbike.json`
+  (so camera settings you already tuned carry over), otherwise from the values the server sends. Edit it, restart
+  the game; a malformed file is ignored (and left alone) for that session. After the file exists, changing those
+  keys in `dirtbike.json` no longer affects that client.
+ Speeds are in blocks per second; accelerations are in
+blocks per second squared. Files from older versions are upgraded automatically: values you never touched get the
+new defaults and values you changed are kept (`ConfigVersion` tracks this, it is currently 8; leave it alone).
+Out-of-range values are clamped when the physics reads them, so a typo cannot break the bike. Client and server must run the same mod version.
+
+**Just want a fast vehicle?** Set `TerrainEffect` to `0` and every block rides like stone; values in between turn
+the material differences down. Setting `SlopeGravityFactor` to `0` makes hills not matter either.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MaxSpeed` / `BoostMaxSpeed` | 28 / 44 | Top speed normally and while boosting (limited to 80 / 120) |
+| `Acceleration` / `BoostAcceleration` | 17 / 26 | How quickly it gets up to speed |
+| `BrakeDeceleration` | 34 | Braking strength |
+| `ReverseMaxSpeed` / `ReverseAcceleration` | 5 / 8 | Reverse speed and acceleration |
+| `CoastDeceleration` / `CoastDrag` | 1.5 / 0.25 | Slowing down with no throttle (constant and speed-proportional) |
+| `TurnRateLowSpeed` / `TurnRateHighSpeed` | 2.6 / 1.2 | Turn rate in rad/s; the bike gets more stable at speed |
+| `SteerResponsiveness` | 7 | How fast steering input is applied |
+| `AirTurnFactor` / `AirControl` | 0.8 / 1.6 | Steering and velocity turning in the air |
+| `StepHeight` | 1.25 | Tallest step climbed at a crawl (clamped 0.3 to 2.2) |
+| `MomentumStepHeight` / `MomentumStepFullSpeed` | 3 / 24 | Tallest step climbed with momentum, and the speed at which it is reached (clamped 0.3 to 3.3 / 2 to 120); set `MomentumStepHeight` equal to `StepHeight` to turn momentum climbing off |
+| `Gravity` / `MaxFallSpeed` | 22 / 60 | Lower gravity for floatier jumps |
+| `SlopeGravityFactor` | 0.9 | Share of real gravity felt along slopes (1 = physical, 0 = hills do not matter) |
+| `TerrainEffect` | 1.0 | 0 to 1: how much surface materials matter (0 = everything rides like stone) |
+| `RideSmoothness` | 30 | Vertical acceleration (blocks/s²) the terrain may ask of the bike: lower glides more, higher follows bumps more |
+| `LateralGripBoost` | 1.5 | Cornering grip over straight-line grip (higher = less sliding) |
+| `SuspensionTravel` | 0.45 | Suspension travel in blocks (clamped 0.12 to 1) |
+| `GroundAdhesion` | 3 | Extra gravity just above the ground after a small unintended takeoff, which keeps the bike on the dirt; it fades out at high speed and for real launches; 1 = off |
+| `HangGravityScale` | 0.55 | Gravity near the top of a jump (1 = plain ballistic arc, lower = more hang time; clamped 0.2 to 1) |
+| `LipSoak` | 0.15 | Share of a big ramp launch the rider soaks up (small kicks are soaked more, so bumps stay planted) |
+| `JumpMinVelocity` / `JumpMaxVelocity` / `JumpChargeTime` | 7.5 / 14 / 0.6 | Tap-hop strength, fully charged jump strength, seconds to full charge |
+| `RampLaunchThreshold` | 4.5 | Vertical speed at takeoff above which you get real air instead of being kept on the ground |
+| `MaxRampLaunchVelocity` | 20 | Launches faster than this are pulled down towards it |
+| `AirThrottleSpeed` / `AirThrottleAcceleration` | 6 / 7 | Throttle available in the air |
+| `LandingSpeedRetention` | 0.96 | Share of speed kept on landing |
+| `WallSlideFriction` / `WallDeflectRate` | 5 / 9 | How walls scrape and turn you |
+| `WaterSpeedFactor` | 0.85 | Scales water handling |
+| `RideThroughLeaves` / `FoliageDrag` | true / 0.6 | Pass through leaves and bushes (false = leaf walls as in vanilla), and the overall scale of foliage resistance |
+| `ObstacleBreaking` / `BreakBushes` | true / false | A fast bike breaks grown leaves and branchy leaves (claims respected); bushes only break with `BreakBushes` |
+| `MaxLeanDegrees` | 38 | Maximum lean in turns |
+| `ChaseCamera` | true | Chase camera while riding (false = vanilla camera) |
+| `ChaseCameraStrength` | 2.2 | Legacy alias from before 2.1: only used if you changed it and left `CameraLag` alone (`CameraLag` = strength x 6 / 2.2) |
+| `ForceThirdPerson` | true | Switch to third person when you start driving; restored when you get off |
+| `CameraCollision` | terrain | What the riding camera collides with: `terrain` passes through leaves, branches, bushes and plants but pulls in for ground, rock and trunks (so it never shows tunnels under the ground), `none` passes through everything, `full` is vanilla |
+| `CameraSeeThrough` | true | Riding camera (third person): foliage between the camera and the bike (leaves, branches, bushes, grass) is cut away, solid blocks never (a dithered hole in the terrain drawing only; shadows, water and other entities are untouched) |
+| `CameraSeeThroughRadius` | 2.0 | Radius of that hole around the bike, in blocks (0.6 to 3) |
+| `CameraDistance` / `CameraHeight` | 5.0 / 3.0 | Distance behind the bike and eye height above the ground under it, in blocks |
+| `SpeedFov` | 10 | Degrees of field of view added at boost top speed (0 = off) |
+| `CameraLag` | 6 | How tightly the camera follows the bike's heading (higher = less swing in turns) |
+| `CameraFreeLookReturn` | 1.5 | Seconds without mouse movement before free look returns behind the bike |
+| `EngineVolume` / `ObstacleSoundVolume` | 0.55 / 1 | Engine volume, and rustle, branch and splash volume (0 = silent) |
+| `Particles`, `CameraShake`, `ShowSpeedometer` | true | Presentation settings |
+
+Removed in 2.2.1 (unused; old files that still contain `SnapDownDistance`, `RampLaunchFactor` or `AllowWaterRiding` load fine and lose them on the next save).
+
+Further internal tunables (suspension, tyre model, surface filter, rider line) live in
+`sim/DirtBike.Sim/SimTuning.cs`; they are not in the config file.
+
+## Building
+
+Requirements: .NET 10 SDK and Vintage Story 1.22. The build looks for the game in `G:\Games\Vintagestory`;
+set the `VINTAGE_STORY` environment variable to point it somewhere else.
+
+```
+dotnet build -c Release
+```
+
+This produces `bin/Release/dirtbike_0.302.0-pre.1.zip` (the version comes from `modinfo.json`; older zips in that folder are deleted). Drop it into `%APPDATA%/VintagestoryData/Mods`.
+
+Generated assets can be rebuilt with Python (needs `numpy`, `Pillow`, `soundfile`):
+
+```
+python tools/gen_shape.py      # model + animations -> assets/dirtbike/shapes/entity/dirtbike.json
+python tools/gen_textures.py   # 16x16 textures     -> assets/dirtbike/textures/entity/dirtbike/
+python tools/gen_sounds.py     # engine sounds      -> assets/dirtbike/sounds/
+```
+
+## How it works (for tinkering)
+
+The ride model is plain C# with no game types, in `sim/DirtBike.Sim/` (`BikeSim.cs`, `Surface.cs`, `SimTuning.cs`,
+`Terrain.cs`). It is compiled into the mod (see `DirtBike.csproj`) and into the offline test harness. The game side
+is a thin layer around it. The longer design write-ups are in `docs/ride-physics-design.md` and `docs/v2.1-design.md`.
+
+- **Ground.** `Surface` turns block columns into a smooth "dirt" height field (a staircase becomes a slope, walls and
+  tall steps contribute nothing, drops are capped), then filters it along the travel line with a "big wheel" whose
+  radius grows with speed. `RideSmoothness` sets how much the ground may push the bike. `src/VoxelTerrain.cs` adapts
+  the game's blocks to this (one scan per block column per tick, cached), and `src/SurfaceMaterials.cs` maps blocks to
+  surface kinds (grip, drag, sink); `TerrainEffect` blends those towards plain stone.
+- **Bike.** `BikeSim` runs at a fixed 60 Hz (substepped): a chassis on two spring/damper wheels, engine, brake,
+  traction limits, slope gravity, a capped tyre side force (drifting), ballistic air with air control, and walls
+  that only remove the velocity component into them. A "rider line" with bounded acceleration and jerk is what the
+  seat and camera follow.
+- **Who simulates.** `src/EntityBehaviorDirtBikePhysics.cs` is the host. While someone rides, the rider's client
+  runs the sim from the game's mount physics tick and sends the position to the server; while nobody rides, the
+  server runs it (and puts a resting bike to sleep). It publishes the wheel line, heading, pitch, lean and velocity
+  to `entity.Pos`; pitch and lean travel with the game's position packets.
+- **Drawing.** Nothing integrates springs per frame. `src/EntityDirtBike.cs` owns one `BikePose` (`src/BikePose.cs`)
+  that the renderer, the seat and the camera all read, interpolated between the last two sim ticks with the game's
+  own camera interpolation, so bike, rider and view agree at any frame rate. `src/BikeRenderClock.cs` marks where
+  in the frame code is running so that every read gets the right snapshot. `src/DirtBikeRenderer.cs` draws the bike
+  and handles sound, particles and the chase camera; `src/DirtBikeSeat.cs` places riders.
+- **Other players' bikes.** No sim runs for them on your client. `src/RemotePoseEstimator.cs` builds their pose
+  each frame from the interpolated position stream and the networked pitch and lean, using only unconditionally
+  stable filters.
+- **Suspension and hills.** `Surface` keeps hill-scale geometry (ramp feet, crests) and removes only block quantisation, so the shocks load with speed squared. Sharp lips launch: small kicks are soaked up (`SmallLipSoak` 0.6), big ones only by `LipSoak` (0.15), the compressed springs add `LipPop`, and Jump held into the lip skips the soak. In the air `HangGravityScale` lowers gravity near the apex; `GroundAdhesion` only catches small skips at cruising speed.
+- **Momentum steps.** `BikeSim.UpdateStepHeight` raises the step height the `Surface` treats as rideable from `StepHeight` to `MomentumStepHeight` with ground speed (held in the air, so a jump does not change it), capped below the terrain adapter's upward reach (`Reach.Up`, 3.6 blocks).
+- **Vehicle types.** `src/VehicleProfile.cs` reads `attributes.vehicle` from the entity type: `scale` multiplies `SimTuning` fields after the config is applied, `set` replaces them (wheelbase, footprint, `LeanFactor`, `CrossSlopeTilt`, `MinGrip`), plus the drawn wheel radius, exhaust position and engine sounds. Item code = entity code. `tools/gen_shape.py` builds all three models and `tools/gen_sounds.py` all engine sounds. The engine force is limited by power over speed.
+- **Water.** `BikeSim` fords water up to `ShallowDepth` (1.1) with `FordDrag`, planes above `SkimMinSpeed` (35) losing `SkimDeceleration` (25), and otherwise sinks. `EntityBehaviorDirtBikePhysics` (`DeepWaterWatch`) asks for a dismount after about 0.3 s in deep water, and `DirtBikeSeat.CanMount` refuses mounting there.
+- **Foliage.** `src/ObstacleClassifier.cs` classes every block once per id; `src/ObstacleField.cs` turns the swept volume into the sim's `ObstacleResistance`, `ObstacleSpeedCap` and `ObstacleWobble` hooks; `src/ObstacleBreaker.cs` is the server side that breaks blocks; `src/ObstacleEffects.cs` plays sounds and particles.
+- **Camera.** `src/BikeChaseCamera.cs` applies the camera to the game and `src/ChaseCameraCore.cs` is the game-free camera maths (lag, FOV, free look, collision pull-in). Both read the same latched bike pose as the renderer.
+- **See-through.** `src/OcclusionCutaway.cs` hooks the chunk shader load (`chunkopaque`, `chunktopsoil`, `chunktransparent`) and adds a discard in a cone from the eye to the bike (`src/CutawayShader.cs` holds the GLSL, `src/CutawayMath.cs` the game-free geometry); uniforms are set when those programs are bound.
+- `src/DirtBikeConfig.cs` holds the config, its migration and the mapping onto `SimTuning`.
+
+The model faces −X in shape space (Vintage Story's convention for entity forward). The bike's left is +Z.
+
+### Testing
+
+`sim/SimHarness/` is an offline console program (not part of the mod) that runs the ride model on synthetic block
+terrain (flat, staircases, hills, washboard, walls, cliffs, material strips) and on two pieces of recorded real
+terrain (`sim/SimHarness/terrain/`). It prints a table of checks: finite state, wheel depth, vibration and
+acceleration limits, hill climbing per surface, suspension loading on ramps, walls, jumps, water, frame-rate independence, long runs, determinism.
+
+```
+dotnet run -c Release --project sim/SimHarness                 # all checks, exit code 1 on any failure
+dotnet run -c Release --project sim/SimHarness -- --quick      # same, long run shortened to 4 minutes
+dotnet run -c Release --project sim/SimHarness -- --real       # recorded-terrain routes at 28 and 44 blocks/s
+dotnet run -c Release --project sim/SimHarness -- --feel       # suspension, ramp and hill feel report
+dotnet run -c Release --project sim/SimHarness -- --camera     # chase camera checks
+dotnet run -c Release --project sim/SimHarness -- --vehicles   # dirt bike / enduro / ATV side by side (speed, air, steps, turns, slopes, a real route)
+dotnet run -c Release --project sim/SimHarness -- --quick --vehicle atv   # any mode with a vehicle's profile from its entity json
+dotnet run -c Release --project sim/SimHarness -- --trace <terrain>@<speed> --out ride.csv   # per-tick CSV
+```
+
+`--help` lists the other modes (`--profile`, `--bench`, `--set Tunable=value`).
+
+Current status (dirt bike): 66 of the 69 checks pass. The failures are the steep hillside route at 28 and 44 (a wheel sinks up to about 1.2 blocks into a step face while crawling or rolling back on the steepest slope; this predates 0.302) and the timing check X11, which only fails when other heavy processes share the machine (median about 180 µs per tick). With `--vehicle enduro` or `--vehicle atv` the suite also reports the dirt-bike calibration targets (top speed 28, jump 4.5 blocks, ramp air windows, cornering slip) as failures, as expected for a different vehicle.
+
+## Changelog
+
+- **0.302.0-pre.1**: two new vehicles, the Enduro (faster, heavier, planted at speed, rider + passenger) and the Sport ATV (no lean, body rolls with side slopes, rear slides in turns, grippier on ice, one seat), crafted from steel plates and two temporal gears each, with their own models and engine sounds. Ride feel: momentum climbing (2 blocks at about 15 blocks/s, 3 blocks from 24 blocks/s), MX-style air (springs pop the bike off lips, hang time near the apex, a slightly faster fall), ground adhesion only for small skips at cruising speed, longer and plusher suspension (`SuspensionTravel` 0.45), `MaxRampLaunchVelocity` 20. New config keys `MomentumStepHeight`, `MomentumStepFullSpeed`, `HangGravityScale`, `LipSoak`; untouched old `SuspensionTravel` and `MaxRampLaunchVelocity` values are upgraded (`ConfigVersion` 8).
+- **0.301.0-pre.1**: first public pre-release, renumbered for the ModDB (the 2.x entries below are the development history). Includes everything listed below.
+- **2.2.5**: the riding camera checks the spot it is about to view from: if that spot (with room for the edge of the view) is inside solid ground, rock or a trunk, it moves straight towards the rider until it is in the open, so it can no longer show the inside of the ground; it glides back out once there is room. Foliage still never pushes it.
+- **2.2.4**: the riding camera can no longer be moved (or pushed by a hill behind) into the ground: when the ground under or beside the camera is too high it tilts up and looks down more steeply instead of sinking in, and free-look stops at that point.
+- **2.2.3**: fixed the riding camera suddenly zooming onto the front fender for a moment: its ground check started from the look-at point ahead of the bike, which is inside the hill on climbs; it now starts at the rider and never pulls closer than 2.5 blocks.
+- **2.2.2**: the see-through hole only cuts foliage (leaves, branches, bushes, grass, plants: anything the game animates with wind) and is larger (`CameraSeeThroughRadius` 2.0); solid blocks are never cut. The camera collides with solid ground again by default (`CameraCollision` `terrain`), so swinging it down no longer shows tunnels underground; free look can tilt up at most about 11 degrees. Untouched old values in both config files are upgraded.
+- **2.2.1**: review fixes. Config: a malformed `dirtbike.json` is no longer overwritten (backup `dirtbike.json.bak`, defaults until fixed); per-player presentation settings in `dirtbike-client.json`; `MaxSpeed` is limited to 80 and `BoostMaxSpeed` to 120; `SnapDownDistance`, `RampLaunchFactor` and `AllowWaterRiding` were unused and are gone (old files still load); volumes are limited to 0..2. Multiplayer: picking a bike up respects land claims; the deep-water dismount request is checked by the server (driver only, real deep water, rate limited); placing a bike checks for free room and says why it refused. Fixes: no splash sound when you mount a bike standing in water; the engine loop of a bike out of view stops when its rider gets off; no speed spike on a remote bike re-entering view; foliage breaking judges speed from the bike's real speed instead of packet timing; the dismount spot prefers solid ground; internal hang guard in the ground cache at extreme speeds, steadier airborne wheelie reference, fewer allocations. Camera: the see-through hole aims from the camera's real position (shake and offsets included); a single error no longer disables see-through until restart; a shader the driver rejects falls back to vanilla without breaking shadows; dismount only restores a camera mode the mod switched itself; the camera distance and zoom keys are no longer capped at 10 blocks while riding.
+- **2.2.0**: see-through riding camera: leaves, branches and terrain between the third-person camera and the bike are cut away with a dithered edge (chunk shaders only, the shadow pass is untouched; the ground under and around the bike stays). New `CameraSeeThrough` (default true) and `CameraSeeThroughRadius` (1.3) settings.
+- **2.1.3**: the riding camera sees through blocks and keeps its place behind the bike instead of pulling in at branches overhead (vanilla's wall limiter is skipped while riding, which also saves its raycasts). New `CameraCollision` setting: `none` (default), `terrain` (sees through foliage only), `full` (vanilla).
+- **2.1.2**: the chase camera no longer leaps back out after something blocks its view: it waits 0.45 s after the last obstruction, then eases out gently from rest; leaving the close-up "rider's eyes" view near walls glides instead of jumping.
+- **2.1.1**: chase camera sits higher and further back (`CameraDistance` 5, `CameraHeight` 3) and looks down at a point ahead of the bike instead of over the rider's shoulder; untouched old camera values are upgraded (`ConfigVersion` 6).
+- **2.1.0**: suspension loads at ramp bases and dips and releases at lips (preload jump with Jump); power-limited engine, so hills cost speed (`SlopeGravityFactor` 0.9); no riding on lakes (fords, boost-speed skimming, deep water dismounts and sinks the bike); foliage classes with drag, grown leaves and branchy leaves breaking at speed, bushes slowing you to a crawl; third-person chase camera with lag, speed FOV, landing dips and free look; new config keys, `ConfigVersion` 5.
+- **2.0.0**: new ride physics, with terrain ridden as smooth dirt on real suspension, slope gravity, tyre slip and surface materials (soil, sand, snow, ice, mud and more).
+- **1.1.0**: smoother riding and faster bikes (higher top speeds, acceleration and braking).

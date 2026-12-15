@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>DirtBike</AssemblyName>
+    <RootNamespace>DirtBike</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <!-- Path to the Vintage Story install. Override with the VINTAGE_STORY environment variable. -->
+    <VintageStoryPath Condition="'$(VINTAGE_STORY)' != ''">$(VINTAGE_STORY)</VintageStoryPath>
+    <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">G:\Games\Vintagestory</VintageStoryPath>
+    <!-- single source of truth: modinfo.json -->
+    <ModVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\modinfo.json')), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</ModVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="VintagestoryAPI">
+      <HintPath>$(VintageStoryPath)\VintagestoryAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Client internals for the riding camera (ClientMain.MainCamera / PlayerCamera); loaded by the game itself -->
+    <Reference Include="0Harmony">
+      <HintPath>$(VintageStoryPath)\Lib\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="VintagestoryLib">
+      <HintPath>$(VintageStoryPath)\VintagestoryLib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="VSEssentials">
+      <HintPath>$(VintageStoryPath)\Mods\VSEssentials.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="VSSurvivalMod">
+      <HintPath>$(VintageStoryPath)\Mods\VSSurvivalMod.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="protobuf-net">
+      <HintPath>$(VintageStoryPath)\Lib\protobuf-net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(VintageStoryPath)\Lib\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="tools\**" />
+    <None Remove="tools\**" />
+    <!-- sim/ holds the engine-independent physics core and its offline test harness (own projects) -->
+    <Compile Remove="sim\**" />
+    <None Remove="sim\**" />
+    <!-- the ride model core is compiled into the mod; the harness (sim\SimHarness) is not -->
+    <Compile Include="sim\DirtBike.Sim\*.cs" />
+  </ItemGroup>
+
+  <!-- Package the mod: bin\<Configuration>\dirtbike_<version>.zip containing modinfo.json, the dll and assets/ -->
+  <Target Name="PackageMod" AfterTargets="Build">
+    <PropertyGroup>
+      <ModStage>$(MSBuildProjectDirectory)\obj\modstage</ModStage>
+      <ModZip>$(MSBuildProjectDirectory)\bin\$(Configuration)\dirtbike_$(ModVersion).zip</ModZip>
+    </PropertyGroup>
+    <ItemGroup>
+      <ModAssets Include="assets\**\*.*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(ModStage)" />
+    <Copy SourceFiles="modinfo.json;modicon.png;$(OutputPath)DirtBike.dll;$(OutputPath)DirtBike.pdb" DestinationFolder="$(ModStage)" />
+    <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(ModStage)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <ItemGroup>
+      <OldZips Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\dirtbike_*.zip" />
+    </ItemGroup>
+    <Delete Files="@(OldZips)" />
+    <ZipDirectory SourceDirectory="$(ModStage)" DestinationFile="$(ModZip)" Overwrite="true" />
+    <Message Importance="high" Text="Mod packaged: $(ModZip)" />
+  </Target>
+
+</Project>

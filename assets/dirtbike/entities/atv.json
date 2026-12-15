@@ -1,0 +1,78 @@
+{
+	code: "atv",
+	class: "EntityDirtBike",
+	tags: ["inanimate", "vehicle"],
+	variantgroups: [
+		{ code: "color", states: ["red", "blue", "green", "orange", "yellow", "black"] }
+	],
+	weight: 160,
+	// Wider than a bike: a quad does not fit through 1-block gaps.
+	hitboxSize: { x: 1.2, y: 1.45 },
+	selectionBoxSize: { x: 1.6, y: 1.1 },
+	attributes: {
+		shouldSwivelFromMotion: false,
+		// Sport quad: near dirt-bike pace and air, no lean (the body rolls a little outwards and follows side
+		// slopes), the rear steps out in turns, and four tyres keep some grip on ice.
+		vehicle: {
+			scale: {
+				MaxSpeed: 0.96, BoostMaxSpeed: 0.95,
+				Acceleration: 1.05,
+				JumpMaxVelocity: 0.95,
+				LateralGripBoost: 0.9,
+				MaxSlipAngleDegrees: 1.28,
+				SideForceCoefficient: 0.5,
+				WheelieMaxDegrees: 0.53,
+				SuspensionFrequency: 1.04
+			},
+			set: {
+				WheelFront: 0.62, WheelRear: -0.6,
+				NoseOffset: 0.95, TailOffset: -0.9,
+				FootprintHalfWidth: 0.55,
+				CgHeight: 0.4,
+				LeanFactor: -0.12,
+				CrossSlopeTilt: 0.9,
+				MinGrip: 0.5
+			},
+			wheelRadius: 0.3,
+			exhaust: { x: 23.6, y: 9.5, z: 3.7 },
+			engineLoop: "dirtbike:sounds/engine-loop-atv.ogg",
+			engineRev: "dirtbike:sounds/engine-rev-atv",
+			enginePitch: 1
+		}
+	},
+	behaviorConfigs: {
+		seatable: {
+			seats: [
+				{
+					seatId: "rider", apName: "RiderAP", controllable: true, eyeHeight: 1.45,
+					attributes: { riderPos: { x: -0.28, y: 0.37, z: 0 }, animation: "rideelk-idle" }
+				}
+			]
+		}
+	},
+	client: {
+		renderer: "DirtBikeRenderer",
+		size: 1,
+		shape: { base: "dirtbike:entity/atv" },
+		textures: {
+			"plastic": { base: "dirtbike:entity/dirtbike/plastic-{color}" }
+		},
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "interpolateposition" },
+			{ code: "seatable" }
+		],
+		animations: [
+			{ code: "wheelspinfront", animation: "wheelspinfront", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "wheelspinrear", animation: "wheelspinrear", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "steer", animation: "steer", animationSpeed: 0, weight: 1, blendMode: "Add" }
+		]
+	},
+	server: {
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "seatable" }
+		]
+	},
+	sounds: { }
+}

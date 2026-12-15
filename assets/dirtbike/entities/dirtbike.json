@@ -1,0 +1,56 @@
+{
+	code: "dirtbike",
+	class: "EntityDirtBike",
+	tags: ["inanimate", "vehicle"],
+	variantgroups: [
+		{ code: "color", states: ["red", "blue", "green", "orange", "yellow", "black"] }
+	],
+	weight: 110,
+	// Square collision box (Vintage Story boxes don't rotate). Tall enough to cover the rider's head,
+	// narrow enough to slip through 1-block gaps.
+	hitboxSize: { x: 0.9, y: 1.6 },
+	selectionBoxSize: { x: 1.5, y: 1.15 },
+	attributes: {
+		shouldSwivelFromMotion: false
+	},
+	behaviorConfigs: {
+		seatable: {
+			seats: [
+				{
+					seatId: "rider", apName: "RiderAP", controllable: true, eyeHeight: 1.45,
+					// riderPos: where the rider's origin sits, in blocks: x = forward, y = up, z = left
+					attributes: { riderPos: { x: -0.3, y: 0.44, z: 0 }, animation: "rideelk-idle" }
+				},
+				{
+					seatId: "passenger", apName: "PassengerAP", controllable: false, eyeHeight: 1.45,
+					attributes: { riderPos: { x: -0.74, y: 0.46, z: 0 }, animation: "rideelk-idle" }
+				}
+			]
+		}
+	},
+	client: {
+		renderer: "DirtBikeRenderer",
+		size: 1,
+		shape: { base: "dirtbike:entity/dirtbike" },
+		textures: {
+			"plastic": { base: "dirtbike:entity/dirtbike/plastic-{color}" }
+		},
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "interpolateposition" },
+			{ code: "seatable" }
+		],
+		animations: [
+			{ code: "wheelspinfront", animation: "wheelspinfront", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "wheelspinrear", animation: "wheelspinrear", animationSpeed: 0, weight: 1, blendMode: "Add" },
+			{ code: "steer", animation: "steer", animationSpeed: 0, weight: 1, blendMode: "Add" }
+		]
+	},
+	server: {
+		behaviors: [
+			{ code: "dirtbikephysics" },
+			{ code: "seatable" }
+		]
+	},
+	sounds: { }
+}

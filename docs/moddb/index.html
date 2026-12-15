@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dirt Bike ModDB Page</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a mod release page: plain, confident, player-facing; no hype.
+   IDEA: the ModDB listing itself: card art on top, then the description exactly as it will be pasted.
+   PICTURE: the logo (an in-game shot of the bike in grassland under rock spires) as the hero card.
+   COLOUR and TYPE: sunset plum + dirt brown fields from the logo, grass green accent; Barlow Condensed / Barlow.
+   LAYOUT: hero band with logo and copy tools; one readable description column with a fact panel beside it. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbf7f1,#1d1622);--ink:light-dark(#2a1d1a,#f3ebe2);--mute:light-dark(#6d5a52,#b9a9a0);
+  --hero:light-dark(#3a2747,#140e19);--heroink:#fff4de;--line:light-dark(#e6d9cb,#3a2e40);
+  --card:light-dark(#fff,#261d2c);--dirt:light-dark(#8b5c34,#c98d58);--grass:light-dark(#4f8a32,#86c460);--red:#d6342a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.hero{background:var(--hero);color:var(--heroink)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:center}
+.logo{width:100%;aspect-ratio:3/2;border-radius:14px;display:block;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.hero h1{font-size:clamp(34px,4.4vw,52px)}
+.hero p{margin:.7em 0 0;color:#e9d9c8;max-width:52ch}
+.sum{background:rgba(255,255,255,.08);border-radius:10px;padding:12px 14px;margin-top:18px;font-size:15.5px}
+.sum b{display:block;font-weight:600;font-size:13px;color:#cdb7a6;margin-bottom:2px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button{font:600 16px Barlow,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;background:#fff4de;color:#2a1d1a}
+button.alt{background:transparent;color:#fff4de;box-shadow:inset 0 0 0 2px #fff4de66}
+button:focus-visible{outline:3px solid var(--grass);outline-offset:2px}
+.status{font-size:14px;color:#cdb7a6;min-height:1.4em;margin-top:8px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:clamp(24px,4vw,56px);align-items:start}
+.note{font-size:14px;color:var(--mute);margin:0 0 14px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,36px)}
+article h2{font-size:32px;margin:0 0 .3em}
+article h3{font-size:24px;margin:1.4em 0 .35em;color:var(--dirt)}
+article p{margin:.6em 0;max-width:70ch}
+article ul{padding-left:1.2em;margin:.5em 0}
+article li{margin:.3em 0;max-width:68ch}
+article li b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:.6em 0}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td:first-child{white-space:nowrap;font-weight:600}
+pre{font:15px/1.35 Consolas,monospace;background:light-dark(#f3ebe1,#1b1420);padding:10px 14px;border-radius:8px;overflow-x:auto;display:inline-block}
+aside{position:sticky;top:20px;display:grid;gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.panel h3{font-size:22px;margin-bottom:8px}
+.panel dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:15px}
+.panel dt{color:var(--mute)}.panel dd{margin:0}
+.panel img{width:100%;border-radius:8px;display:block;margin-top:8px}
+.chip{display:inline-block;background:light-dark(#eef5e8,#22311b);color:var(--grass);border-radius:99px;padding:2px 10px;font-size:14px;margin:0 6px 6px 0}
+@media(max-width:860px){.hero .wrap,.cols{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:600px){table{font-size:13.5px}td:first-child{white-space:normal}}
+@media(prefers-reduced-motion:no-preference){.logo{transition:transform .4s}.logo:hover{transform:rotate(-1deg) scale(1.01)}}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <div class="wrap">
+    <img class="logo" src="logo-480x320.png" width="480" height="320" alt="Dirt Bike logo: an in-game shot of a rider on a red dirt bike in tall grass below blocky rock spires, with the title Dirt Bike">
+    <div>
+      <h1>Dirt Bike: ModDB page</h1>
+      <p>The description below is ready to paste into the mod's page on the Vintage Story ModDB. Copy it with the button, or select it and copy, then paste into the description editor; headings, lists and the table carry over.</p>
+      <div class="sum"><b>Summary line</b><span id="summary">A rideable dirt bike with real suspension and traction that rides Vintage Story's blocky hills like smooth dirt.</span></div>
+      <div class="btns">
+        <button id="copyDesc" type="button">Copy description</button>
+        <button id="copySum" class="alt" type="button">Copy summary</button>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap cols">
+    <div>
+      <p class="note">Description text, as it will appear on the ModDB page.</p>
+      <article id="desc">
+        <h2>Dirt Bike</h2>
+        <p>Cover big distances fast on a dirt bike that treats Vintage Story's blocky landscape like real dirt. Stepped hills ride like smooth mounds, the suspension works under you, every surface grips differently, and ramps throw you into the air, all with forgiving arcade handling that never punishes a mistake.</p>
+
+        <h3>Features</h3>
+        <ul>
+          <li><b>Rides blocks like dirt.</b> Block stairs become slopes, single blocks become bumps, and slabs become gentle ramps. What's left goes into real suspension, which loads up at the bottom of a ramp and pops at the lip.</li>
+          <li><b>Hills that matter.</b> The engine is power-limited: climbs bleed off speed and bog the engine, and descents add speed. Boost takes you from 28 to 44 blocks per second.</li>
+          <li><b>Surfaces feel different.</b> Soil grips best, sand spins the wheel, gravel is loose, snow drags, ice slides and can't be climbed, and mud is heavy and slow.</li>
+          <li><b>Jumps.</b> Tap Jump to hop, or hold it to compress the shocks and release it for a big jump. Hold and release right at a ramp's lip for a preload pop. You keep some control in the air.</li>
+          <li><b>Water.</b> Ford shallow water with a big spray. At boost speed you can skim across a short stretch of deep water. Ride into a lake and you get dumped: the bike sinks and you swim.</li>
+          <li><b>Forests.</b> Push through leaves and branches. Some leaves and branches break (and drop sticks), berry bushes slow you to a crawl, and crops and saplings are never harmed. Breaking is done by the server and respects land claims.</li>
+          <li><b>Motocross camera.</b> Getting on as the driver switches to a third-person chase camera. It swings through turns, widens with speed and dips on landings. It cuts away leaves and bushes between you and the camera, and keeps out of the ground. The camera key still works while riding.</li>
+          <li><b>Forgiving.</b> No damage, you're never thrown off, you always land on your wheels, and glancing wall hits scrape you along instead of stopping you dead.</li>
+          <li><b>Feedback.</b> A procedural two-stroke engine sound, dust roost, water spray, exhaust puffs, landing thumps and a km/h speedometer.</li>
+          <li><b>Six colours and a passenger seat</b> for a friend.</li>
+        </ul>
+
+        <h3>Getting one</h3>
+        <p>In creative mode, search for "Dirt Bike". In survival, craft it in a 3×3 grid. The leather's colour picks the paint, and plain leather gives red.</p>
+        <pre>.  L  .     L = leather
+P  G  P     P = iron plate
+P  .  P     G = temporal gear</pre>
+
+        <h3>Controls</h3>
+        <table>
+          <thead><tr><th>Action</th><th>Control</th></tr></thead>
+          <tbody>
+            <tr><td>Place</td><td>Right-click a block with the bike</td></tr>
+            <tr><td>Ride</td><td>Right-click the bike (front seat drives)</td></tr>
+            <tr><td>Throttle / brake, reverse</td><td>W / S</td></tr>
+            <tr><td>Steer</td><td>A / D</td></tr>
+            <tr><td>Boost</td><td>Sprint + W</td></tr>
+            <tr><td>Jump</td><td>Tap Space, or hold and release</td></tr>
+            <tr><td>Get off</td><td>Sneak</td></tr>
+            <tr><td>Pick up</td><td>Shift + right-click an empty bike</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Settings</h3>
+        <p>Physics settings are in <code>ModConfig/dirtbike.json</code>, which the server sends to every player. Camera, sound and effects settings are in each player's own <code>ModConfig/dirtbike-client.json</code>. If you just want a fast way to travel, set <code>TerrainEffect</code> to 0 and every block rides like stone.</p>
+
+        <h3>Compatibility</h3>
+        <ul>
+          <li>Vintage Story 1.22. Needed on both the server and every client, and works in multiplayer.</li>
+          <li>Slab blocks, including those from terrain slab mods, ride as gentle slopes.</li>
+        </ul>
+
+        <h3>Known limitations</h3>
+        <ul>
+          <li>At speed the wheels can sit up to half a block into a block edge.</li>
+          <li>Two-block terraces are walls. The bike climbs steps up to 1.25 blocks.</li>
+          <li>Other players' bikes are drawn from network data, so they can look slightly different from what their driver sees.</li>
+        </ul>
+        <p>Feedback and bug reports are welcome in the comments.</p>
+      </article>
+    </div>
+
+    <aside>
+      <div class="panel">
+        <h3>Listing details</h3>
+        <dl>
+          <dt>Name</dt><dd>Dirt Bike</dd>
+          <dt>Mod id</dt><dd>dirtbike</dd>
+          <dt>Version</dt><dd>0.301.0-pre.1</dd>
+          <dt>Game</dt><dd>1.22</dd>
+          <dt>Side</dt><dd>Client and server</dd>
+          <dt>Upload</dt><dd>dirtbike_0.301.0-pre.1.zip</dd>
+        </dl>
+      </div>
+      <div class="panel">
+        <h3>Suggested tags</h3>
+        <span class="chip">Vehicles</span><span class="chip">Transportation</span><span class="chip">Exploration</span><span class="chip">Multiplayer</span>
+      </div>
+      <div class="panel">
+        <h3>Logo files</h3>
+        <p class="note" style="margin:0">Square 480×480 (below) and 480×320 (above) in <code>docs/moddb/</code>, both from an in-game screenshot. The zip also includes a 256×256 <code>modicon.png</code> for the in-game mod manager.</p>
+        <img src="logo-480x480.png" width="480" height="480" alt="Square Dirt Bike logo">
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script>
+{
+  const status = document.getElementById('status');
+  const say = t => { status.textContent = t; };
+  async function copyHtml(el) {
+    const html = el.innerHTML, text = el.innerText;
+    try {
+      if (window.ClipboardItem && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], {type: 'text/html'}),
+          'text/plain': new Blob([text], {type: 'text/plain'})
+        })]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      say('Copied. Paste it into the ModDB description editor.');
+    } catch (e) {
+      const r = document.createRange(); r.selectNodeContents(el);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      say('Copying was blocked here. The text is selected; press Ctrl+C.');
+    }
+  }
+  document.getElementById('copyDesc').addEventListener('click', () => copyHtml(document.getElementById('desc')));
+  document.getElementById('copySum').addEventListener('click', async () => {
+    const t = document.getElementById('summary').textContent;
+    try { await navigator.clipboard.writeText(t); say('Summary copied.'); }
+    catch (e) { say('Copying was blocked here. Select the summary and press Ctrl+C.'); }
+  });
+}
+</script>
+</body>
+</html>
