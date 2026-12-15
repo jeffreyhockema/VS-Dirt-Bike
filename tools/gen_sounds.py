@@ -124,6 +124,7 @@ ENGINES = {
         bass_harm=0.8, bed=0.06,                       # cam chain and valve train clatter between the thumps
         # hard ignition cut against a heavy flywheel: slower, deeper bounce
         limiter=dict(bounce=0.12, cut=0.4, dip=0.05, spread=0.3, cut_amp=0.05),
+        recorded=True,                                 # layers from recordings: tools/sample_engine.py
         seed=11,
     ),
 }
@@ -730,6 +731,17 @@ def build(name):
     rng = np.random.default_rng(e["seed"])
     irs = exhaust_irs(e)
     ref = ref_level(e, irs, rng)
+    if e.get("recorded"):
+        # its loops, start and stop come from recordings (tools/sample_engine.py); only shift and pops are made here
+        d = os.path.join(OUT, name)
+        top = 0.2
+        z = render_shift(e, ref, rng)
+        write(os.path.join(d, "shift.ogg"), z * (0.35 / np.max(np.abs(z))))
+        for i in range(4):
+            z = render_pop(e, ref, irs, rng, i)
+            write(os.path.join(d, f"pop{i + 1}.ogg"), z * (POP_KINDS[i % len(POP_KINDS)]["peak"] / np.max(np.abs(z))))
+        print(f"== {name}: recorded engine, wrote shift and pops only (top level {top})")
+        return {}
     loops = {}
     for r in e["on"]:
         loops[f"on-{r}"] = render_loop(e, r, "on", ref, irs, rng)

@@ -38,9 +38,10 @@
 			// 450 cc four-stroke single (thumper)
 			engine: {
 				sounds: "dirtbike:sounds/engine/atv/",
-				stroke: 4, idle: 1650, redline: 10400,
-				on: [2300, 3000, 3900, 5000, 6500, 8400, 10200],
-				off: [2300, 3300, 4700, 6600, 9200],
+				// recorded engine (tools/sample_engine.py): a real quad's idle and revs, resynthesised per combustion
+				stroke: 4, idle: 1450, redline: 8000,
+				on: [1900, 2500, 3200, 4100, 5200, 6500, 7800],
+				off: [1800, 2600, 3600, 5000, 7000],
 				gears: [0.26, 0.4, 0.56, 0.78, 1.06],
 				shiftTime: 0.09, popRate: 1.0, pops: 4, startTime: 1.75
 			}
