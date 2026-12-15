@@ -80,39 +80,147 @@ namespace SimHarness
 
         sealed class Frame { public float T, Speed, Rpm, Load, Limiter; public int Gear; public float[] W, P; public bool Air; }
 
-        /// <summary>Scripted lap: idle, full throttle through the gears, overrun, boost over a kicker (free revs in the
-        /// air), land, overrun, brake to a stop, idle, engine off.</summary>
-        static (List<Frame> frames, List<(float t, string sound, float pitch, float vol)> events, EngineSpec spec) RunLap(string vehicle)
+        /// <summary>The scripted rides of --engine-trace (--scenario name).</summary>
+        public static readonly string[] ScenarioNames = { "lap", "idle", "fullthrottle", "gentle", "cruise", "blips", "uphill", "airborne", "downshift" };
+
+        public static string ScenarioText(string name) => name switch
+        {
+            "lap" => "idle, full throttle through the gears, overrun, boost over a kicker (free revs in the air), land, overrun, brake, idle",
+            "idle" => "20 s of idle",
+            "fullthrottle" => "full throttle with boost from a standstill through every gear to top speed, then a 3 s roll-off",
+            "gentle" => "slow acceleration: the rider feathers the throttle to follow a speed that rises over 18 s",
+            "cruise" => "sustained part throttle: holds about 65% of normal top speed for 12 s by feathering",
+            "blips" => "six short throttle blips from a standstill, rolling at walking pace",
+            "uphill" => "full throttle up a long 1-in-6 stepped climb (engine under load)",
+            "airborne" => "boost over two kickers: throttle held, released and blipped in the air, then land and pull away",
+            "downshift" => "boost to high speed, roll off (engine braking through the gears), then brake to a stop and idle",
+            _ => null,
+        };
+
+        /// <summary>
+        /// Rides a scenario through <see cref="EngineAudio"/> as the game would: the engine starts, the rider (keyboard
+        /// throttle, as in the game: forward key on or off, smoothed by the sim) follows the script, the engine stops.
+        /// </summary>
+        static (List<Frame> frames, List<(float t, string sound, float pitch, float vol)> events, EngineSpec spec) RunScenario(string vehicle, string scenario)
         {
             EngineSpec spec = Spec(vehicle);
-            var ride = new Ride(Lap(), Vehicles.Make(vehicle), 0.5, 0.5, Scenarios.East);
+            SimTuning tuning = Vehicles.Make(vehicle);
+            TestTerrain terrain = scenario switch
+            {
+                "uphill" => new FnTerrain("uphill", (x, z) => x < 20 ? 0 : Math.Floor((x - 20) / 6.0)),
+                "airborne" => new FnTerrain("kickers", (x, z) => x >= 150 && x < 156 ? x - 149 : x >= 330 && x < 336 ? x - 329 : 0),
+                _ => Lap(),
+            };
+            var ride = new Ride(terrain, tuning, 0.5, 0.5, Scenarios.East);
             var eng = new EngineAudio(spec, 3);
             eng.Reset();
             var frames = new List<Frame>();
             var events = new List<(float, string, float, float)> { (0f, "start", 1f, 1f) };
-            int phase = 0; double mark = 0; bool flew = false;
-            ride.Rider = (t, s) =>
+            const int End = 99;
+            int phase = 0, count = 0; double mark = 0, airT = 0; bool flew = false;
+            float normal = tuning.MaxSpeed, boost = tuning.BoostMaxSpeed;
+            // bang-bang speed hold with a little hysteresis, as a rider on a key does
+            bool held = false;
+            bool Hold(float speed, float target) => held = held ? speed < target + 0.4f : speed < target - 0.4f;
+            Func<double, BikeState, BikeInput> rider = scenario switch
             {
-                var i = new BikeInput();
-                switch (phase)
+                "idle" => (t, s) => { if (t > 20) phase = End; return default; },
+                "fullthrottle" => (t, s) =>
                 {
-                    case 0: if (t > 1.8) phase = 1; break;                                       // idle
-                    case 1: i.Forward = true; if (t > 9) { phase = 2; mark = t; } break;          // through the gears
-                    case 2: if (t > mark + 2.2) phase = 3; break;                                 // overrun
-                    case 3:                                                                       // boost over the kicker
-                        i.Forward = true; i.Sprint = true;
-                        if (s.Airborne) flew = true;
-                        if (flew && !s.Airborne) { phase = 4; mark = t; }
-                        break;
-                    case 4: i.Forward = true; if (t > mark + 1.2) { phase = 5; mark = t; } break; // pull away
-                    case 5: if (t > mark + 1.6) phase = 6; break;                                 // overrun
-                    case 6: i.Backward = s.Speed > 0.5f; if (s.Speed <= 0.5f) { phase = 7; mark = t; } break; // brake
-                    case 7: if (t > mark + 2.2) phase = 8; break;                                 // idle
-                }
-                return i;
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) { phase = 1; mark = t; } }
+                    else if (phase == 1) { i.Forward = i.Sprint = true; if (s.Speed > boost * 0.96f || t > mark + 16) { phase = 2; mark = t; } }
+                    else if (t > mark + 3) phase = End;
+                    return i;
+                },
+                "gentle" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) { phase = 1; mark = t; } }
+                    else if (phase == 1) { i.Forward = Hold(s.Speed, (float)Math.Min(1, (t - mark) / 18) * normal * 0.95f); if (t > mark + 19) { phase = 2; mark = t; } }
+                    else if (t > mark + 2.5) phase = End;
+                    return i;
+                },
+                "cruise" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) phase = 1; }
+                    else if (phase == 1) { i.Forward = true; if (s.Speed > normal * 0.62f) { phase = 2; mark = t; } }
+                    else if (phase == 2) { i.Forward = Hold(s.Speed, normal * 0.65f); if (t > mark + 12) { phase = 3; mark = t; } }
+                    else if (t > mark + 2.5) phase = End;
+                    return i;
+                },
+                "blips" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (t > 1.8 && count < 6)
+                    {
+                        double k = (t - 1.8) % 1.5;
+                        i.Forward = k < 0.22;
+                        if (k >= 1.45) count = (int)((t - 1.8) / 1.5) + 1;
+                    }
+                    if (count >= 6) { i.Backward = s.Speed > 0.3f; if (phase == 0) { phase = 1; mark = t; } else if (t > mark + 2.5) phase = End; }
+                    return i;
+                },
+                "uphill" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) { phase = 1; mark = t; } }
+                    else if (phase == 1) { i.Forward = true; if (t > mark + 14) { phase = 2; mark = t; } }
+                    else if (t > mark + 2) phase = End;
+                    return i;
+                },
+                "airborne" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) phase = 1; return i; }
+                    if (s.Airborne)
+                    {
+                        if (!flew) { flew = true; airT = t; }
+                        double a = t - airT;
+                        i.Forward = a < 0.45 || a > 0.85;   // held, released, blipped again before landing
+                        i.Sprint = i.Forward;
+                        return i;
+                    }
+                    if (flew) { flew = false; count++; mark = t; }
+                    if (count >= 2) { i.Forward = t < mark + 1.2; if (t > mark + 3.5) phase = End; return i; }
+                    i.Forward = i.Sprint = true;
+                    return i;
+                },
+                "downshift" => (t, s) =>
+                {
+                    var i = new BikeInput();
+                    if (phase == 0) { if (t > 1.8) phase = 1; }
+                    else if (phase == 1) { i.Forward = i.Sprint = true; if (s.Speed > boost * 0.85f) { phase = 2; mark = t; } }
+                    else if (phase == 2) { if (s.Speed < normal * 0.35f || t > mark + 6) phase = 3; }   // roll off: engine braking
+                    else if (phase == 3) { i.Backward = s.Speed > 0.5f; if (s.Speed <= 0.5f) { phase = 4; mark = t; } }
+                    else if (t > mark + 2.5) phase = End;
+                    return i;
+                },
+                _ => (t, s) =>   // lap
+                {
+                    var i = new BikeInput();
+                    switch (phase)
+                    {
+                        case 0: if (t > 1.8) phase = 1; break;                                       // idle
+                        case 1: i.Forward = true; if (t > 9) { phase = 2; mark = t; } break;          // through the gears
+                        case 2: if (t > mark + 2.2) phase = 3; break;                                 // overrun
+                        case 3:                                                                       // boost over the kicker
+                            i.Forward = true; i.Sprint = true;
+                            if (s.Airborne) flew = true;
+                            if (flew && !s.Airborne) { phase = 4; mark = t; }
+                            break;
+                        case 4: i.Forward = true; if (t > mark + 1.2) { phase = 5; mark = t; } break; // pull away
+                        case 5: if (t > mark + 1.6) phase = 6; break;                                 // overrun
+                        case 6: i.Backward = s.Speed > 0.5f; if (s.Speed <= 0.5f) { phase = 7; mark = t; } break; // brake
+                        case 7: if (t > mark + 2.2) phase = End; break;                               // idle
+                    }
+                    return i;
+                },
             };
+            ride.Rider = rider;
             float dt = (float)ride.Dt;
-            while (phase < 8 && ride.T < 60)
+            while (phase != End && ride.T < 70)
             {
                 ride.Run(dt);
                 BikeState c = ride.Sim.Cur;
@@ -137,10 +245,15 @@ namespace SimHarness
             return (frames, events, spec);
         }
 
-        /// <summary>--engine-trace &lt;out.csv&gt; [--vehicle name]: writes out.csv and out.csv.json.</summary>
-        public static int Run(string vehicle, string outPath)
+        /// <summary>--engine-trace &lt;out.csv&gt; [--vehicle name] [--scenario name]: writes out.csv and out.csv.json.</summary>
+        public static int Run(string vehicle, string outPath, string scenario = "lap")
         {
-            var (frames, events, spec) = RunLap(vehicle);
+            if (ScenarioText(scenario) == null)
+            {
+                Console.Error.WriteLine("unknown scenario " + scenario + "; one of " + string.Join(", ", ScenarioNames));
+                return 2;
+            }
+            var (frames, events, spec) = RunScenario(vehicle, scenario);
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder("t,speed,rpm,gear,load,limiter,air");
             int n = spec.LayerCount;
@@ -156,7 +269,7 @@ namespace SimHarness
             }
             File.WriteAllText(outPath, sb.ToString());
             var js = new StringBuilder();
-            js.Append("{\"vehicle\":\"" + vehicle + "\",\"layers\":[");
+            js.Append("{\"vehicle\":\"" + vehicle + "\",\"scenario\":\"" + scenario + "\",\"description\":\"" + ScenarioText(scenario) + "\",\"layers\":[");
             js.Append(string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + spec.LayerName(i) + "\"")));
             js.Append("],\"events\":[");
             js.Append(string.Join(",", events.Select(e => string.Format(inv, "{{\"t\":{0:F4},\"sound\":\"{1}\",\"pitch\":{2:F3},\"volume\":{3:F3}}}", e.t, e.sound, e.pitch, e.vol))));
@@ -164,7 +277,7 @@ namespace SimHarness
             File.WriteAllText(outPath + ".json", js.ToString());
 
             // summary: one line per gear change and per phase of interest
-            Console.WriteLine($"{vehicle}: {frames.Count} frames ({frames[^1].T:F1} s), {events.Count(e => e.sound == "shift")} shifts, {events.Count(e => e.sound.StartsWith("pop"))} pops");
+            Console.WriteLine($"{vehicle} {scenario}: {frames.Count} frames ({frames[^1].T:F1} s), {events.Count(e => e.sound == "shift")} shifts, {events.Count(e => e.sound.StartsWith("pop"))} pops");
             int lastGear = -1;
             foreach (Frame f in frames)
             {
@@ -189,7 +302,18 @@ namespace SimHarness
             foreach (string nm in names)
                 if (!File.Exists(FilePath(spec, nm))) bad.Add("missing " + nm + ".ogg");
 
-            var (frames, events, _) = RunLap(vehicle);
+            var (frames, events, _) = RunScenario(vehicle, "lap");
+            // every scenario finishes and keeps the mix at constant power
+            foreach (string sc in ScenarioNames.Where(x => x != "lap"))
+            {
+                var (fr, _, _) = RunScenario(vehicle, sc);
+                if (fr.Count == 0 || fr[^1].T >= 69.9f) bad.Add(sc + " did not finish");
+                foreach (Frame f in fr.Where(f => f.T > spec.StartTime + 0.1f))
+                {
+                    float pw = f.W.Sum(w => w * w);
+                    if (!(pw > 0.9f && pw < 1.1f) || float.IsNaN(f.Rpm)) { bad.Add($"{sc}: mix power {pw:F2} at {f.T:F1} s"); break; }
+                }
+            }
             float maxPitchDev = 0, minPow = 9, maxPow = 0, maxRpm = 0;
             int maxGear = 0; bool skipped = false; int prevGear = 0;
             foreach (Frame f in frames.Where(f => f.T > spec.StartTime + 0.1f))

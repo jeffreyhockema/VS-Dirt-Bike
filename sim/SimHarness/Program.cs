@@ -26,7 +26,11 @@ namespace SimHarness
                 args = args.Take(vi).Concat(args.Skip(vi + 2)).ToArray();
             }
             if (args.Length >= 1 && args[0] == "--vehicles") { Vehicles.Report(args); return 0; }
-            if (args.Length >= 2 && args[0] == "--engine-trace") return EngineTrace.Run(vehicleName, args[1]);
+            if (args.Length >= 2 && args[0] == "--engine-trace")
+            {
+                int si = Array.IndexOf(args, "--scenario");
+                return EngineTrace.Run(vehicleName, args[1], si >= 0 && si + 1 < args.Length ? args[si + 1] : "lap");
+            }
             if (args.Length >= 1 && args[0] == "--camera") return CameraCheck.Run(args);
             if (args.Length >= 2 && args[0] == "--trace")
             {
@@ -131,7 +135,8 @@ namespace SimHarness
                 Console.WriteLine("  feel scenarios: ramp6@v / kicker6@v / climb10@v / slope12@v / rollers@v / soil45@v (--x -30 for a run-up), ford, lake, pond");
                 Console.WriteLine("SimHarness --vehicles   side-by-side comparison of dirtbike / enduro / atv (entity json profiles)");
                 Console.WriteLine("  --vehicle <name> anywhere: every ride uses that vehicle's profile (--set values override it)");
-                Console.WriteLine("SimHarness --engine-trace <out.csv> [--vehicle name]   engine sound mix over a scripted lap (+ out.csv.json events);");
+                Console.WriteLine("SimHarness --engine-trace <out.csv> [--vehicle name] [--scenario name]   engine sound mix over a scripted ride (+ out.csv.json events);");
+                Console.WriteLine("    scenarios: " + string.Join(", ", EngineTrace.ScenarioNames) + " (default lap);");
                 Console.WriteLine("  python tools/gen_sounds.py --preview out.csv out.ogg   renders it to audio");
                 Console.WriteLine("SimHarness --feel [--set Tunable=value]...   ramp / lip / preload / climb / roller / water metrics (round 3)");
                 return 0;

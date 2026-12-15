@@ -106,7 +106,7 @@ namespace DirtBike.Sim
         public int PopVariant = -1;      // 0-based, -1 none
         public float PopPitch, PopVolume;
 
-        float shiftTimer, sinceShift = 10, overrunTime = 10, hadLoad;
+        float shiftTimer, sinceShift = 10, overrunTime = 10, hadLoad, slip;
         bool wasFree;
         readonly Random rng;
 
@@ -135,8 +135,12 @@ namespace DirtBike.Sim
             float thr = Clamp(inp.Throttle, 0, 1);
             if (inp.Boosting) thr = 1;
             int last = Spec.Gears.Length - 1;
-            // effective rear wheel speed: wheelspin turns the wheel faster than the bike moves
-            float v = Math.Abs(inp.Speed) * (1f + 2.5f * Clamp(inp.RearSlip, 0, 1));
+            // effective rear wheel speed: wheelspin turns the wheel faster than the bike moves. The slip is smoothed:
+            // a tyre scrabbling up a block step for a few frames does not flare the revs (driveline inertia), steady
+            // wheelspin still does
+            float slipNow = Clamp(inp.RearSlip, 0, 1);
+            slip += (slipNow - slip) * Exp1(dt, slipNow > slip ? 3f : 6f);
+            float v = Math.Abs(inp.Speed) * (1f + 2.5f * slip);
             bool free = inp.Airborne || (inp.Skimming && thr > 0.3f);
             sinceShift += dt;
 
@@ -191,15 +195,18 @@ namespace DirtBike.Sim
             if (Spec.Pops <= 0) return;
             float hi = (Rpm / red - 0.3f) / 0.7f;
             float p;
-            if (thr > 0.5f)
+            if (thr > 0.1f)
             {
-                hadLoad = Math.Min(1f, hadLoad + dt * 2f);
+                // armed by sustained wide-open throttle (a hot pipe full of rich exhaust); feathering a part-throttle
+                // cruise lets it cool and does not set it off
+                if (thr > 0.85f) hadLoad = Math.Min(1f, hadLoad + dt * 1.6f);
+                else if (thr < 0.6f) hadLoad = Math.Max(0f, hadLoad - dt * 0.8f);
                 overrunTime = 0;
                 p = ShiftedBy > 0 ? Spec.PopRate * 0.25f : 0f;   // the odd crack on a power-cut upshift
             }
             else
             {
-                overrunTime += dt;
+                overrunTime += dt;   // throttle shut
                 if (overrunTime > 2.2f) hadLoad = 0;
                 p = hi <= 0 || hadLoad <= 0.2f ? 0f : Spec.PopRate * 10f * hi * (1f - overrunTime / 2.2f) * hadLoad * dt;
             }
@@ -246,7 +253,7 @@ namespace DirtBike.Sim
         public void Reset()
         {
             Rpm = Spec.IdleRpm; Load = 0; Limiter = 0; Gear = 0;
-            shiftTimer = 0; sinceShift = 10; overrunTime = 10; hadLoad = 0; wasFree = false;
+            shiftTimer = 0; sinceShift = 10; overrunTime = 10; hadLoad = 0; slip = 0; wasFree = false;
             Mix();
         }
     }
