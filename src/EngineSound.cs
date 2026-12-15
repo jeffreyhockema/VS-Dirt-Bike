@@ -160,7 +160,7 @@ namespace DirtBike
         /// <summary>Engine cycles in loop i (every loop is a whole number of cycles at its rpm, starting at the same crank angle).</summary>
         double Cycles(int i, ILoadedSound s)
         {
-            double c = Math.Round(s.SoundLengthSeconds * spec.LayerRpm(i) / 60.0 / (spec.Stroke / 2));
+            double c = Math.Round(s.SoundLengthSeconds * spec.SoundRpm(spec.LayerRpm(i)) / 60.0 / (spec.Stroke / 2));
             return c >= 1 ? c : 1;
         }
 

@@ -92,6 +92,7 @@ namespace DirtBike
                 s.PopRate = e["popRate"].AsFloat(s.PopRate);
                 s.Pops = e["pops"].AsInt(s.Pops);
                 s.StartTime = e["startTime"].AsFloat(s.StartTime);
+                s.SoundRedline = e["soundRedline"].AsFloat(s.SoundRedline);
                 s.Validate();
                 return s;
             }

@@ -64,6 +64,7 @@ namespace SimHarness
             s.PopRate = Num("popRate", s.PopRate);
             s.Pops = (int)Num("pops", s.Pops);
             s.StartTime = Num("startTime", s.StartTime);
+            s.SoundRedline = Num("soundRedline", s.SoundRedline);
             s.Validate();
             return s;
         }

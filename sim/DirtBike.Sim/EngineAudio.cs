@@ -27,6 +27,16 @@ namespace DirtBike.Sim
         public int Pops = 4;
         /// <summary>Seconds from the start one-shot to the idle loop taking over.</summary>
         public float StartTime = 1.3f;
+        /// <summary>
+        /// The rpm the sound plays at the redline, when the loops come from a recorded engine that revs lower than the
+        /// game's (0: the same as the redline). The sound's rpm rises linearly from idle to this: every loop is made at
+        /// SoundRpm(its rpm), so the files keep their game-rpm names and all layers fire together.
+        /// </summary>
+        public float SoundRedline = 0;
+
+        /// <summary>The rpm the engine sounds at for a game rpm (see <see cref="SoundRedline"/>).</summary>
+        public float SoundRpm(float rpm) =>
+            SoundRedline > 0 ? IdleRpm + (rpm - IdleRpm) * (SoundRedline - IdleRpm) / (RedlineRpm - IdleRpm) : rpm;
 
         public int LayerCount => OnRpm.Length + OffRpm.Length + 2;
 
@@ -64,6 +74,7 @@ namespace DirtBike.Sim
         {
             if (!(IdleRpm > 0) || !(RedlineRpm > IdleRpm)) throw new ArgumentException("engine: idle must be > 0 and below redline");
             if (Stroke != 2 && Stroke != 4) throw new ArgumentException("engine: stroke must be 2 or 4");
+            if (SoundRedline != 0 && !(SoundRedline > IdleRpm)) throw new ArgumentException("engine: soundRedline must be above idle");
             if (OnRpm == null || OnRpm.Length == 0 || OffRpm == null || Gears == null || Gears.Length == 0)
                 throw new ArgumentException("engine: on, off and gears must be non-empty arrays");
             for (int i = 1; i < OnRpm.Length; i++) if (!(OnRpm[i] > OnRpm[i - 1])) throw new ArgumentException("engine: on rpm must ascend");
@@ -177,7 +188,7 @@ namespace DirtBike.Sim
             float rate = free ? (target > Rpm ? 7f : 3.5f) : shifting ? 22f : 20f;
             Rpm += (target - Rpm) * Exp1(dt, rate);
             Rpm = Clamp(Rpm, idle * 0.85f, red);
-            Phase = (Phase + Rpm / 60.0 / (Spec.Stroke / 2) * dt) % 1e6;
+            Phase = (Phase + Spec.SoundRpm(Rpm) / 60.0 / (Spec.Stroke / 2) * dt) % 1e6;
 
             // load: throttle, plus a working engine on climbs; nothing while the gear changes
             float loadTarget = shifting ? 0f : Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
@@ -228,7 +239,8 @@ namespace DirtBike.Sim
             Bands(0, nOn, wOn * (float)Math.Cos(lim * Math.PI / 2));
             Bands(nOn, nOff + 1, wOff);   // idle + off bands
             Weight[Weight.Length - 1] = wOn * (float)Math.Sin(lim * Math.PI / 2);
-            for (int i = 0; i < Weight.Length; i++) Pitch[i] = Clamp(Rpm / Spec.LayerRpm(i), 0.5f, 2f);
+            float sound = Spec.SoundRpm(Rpm);
+            for (int i = 0; i < Weight.Length; i++) Pitch[i] = Clamp(sound / Spec.SoundRpm(Spec.LayerRpm(i)), 0.5f, 2f);
         }
 
         /// <summary>Equal-power crossfade of the two layers (of a run of ascending rpm) around the rpm.</summary>
