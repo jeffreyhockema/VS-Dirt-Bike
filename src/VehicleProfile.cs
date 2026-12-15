@@ -83,6 +83,7 @@ namespace DirtBike
                 s.Sounds = e["sounds"].AsString(s.Sounds);
                 if (!s.Sounds.EndsWith("/")) s.Sounds += "/";
                 s.IdleRpm = e["idle"].AsFloat(s.IdleRpm);
+                s.Stroke = e["stroke"].AsInt(s.Stroke);
                 s.RedlineRpm = e["redline"].AsFloat(s.RedlineRpm);
                 s.OnRpm = e["on"].AsArray<float>(s.OnRpm);
                 s.OffRpm = e["off"].AsArray<float>(s.OffRpm);

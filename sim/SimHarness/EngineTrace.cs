@@ -55,6 +55,7 @@ namespace SimHarness
             var snd = Regex.Match(b, @"\bsounds\s*:\s*""([^""]+)""");
             if (snd.Success) s.Sounds = snd.Groups[1].Value;
             s.IdleRpm = Num("idle", s.IdleRpm);
+            s.Stroke = (int)Num("stroke", s.Stroke);
             s.RedlineRpm = Num("redline", s.RedlineRpm);
             s.OnRpm = Arr("on", s.OnRpm);
             s.OffRpm = Arr("off", s.OffRpm);
@@ -199,14 +200,15 @@ namespace SimHarness
                 maxGear = Math.Max(maxGear, f.Gear);
                 if (Math.Abs(f.Gear - prevGear) > 1) skipped = true;
                 prevGear = f.Gear;
-                // a layer heard at more than 30% weight is pitched within 1/1.5..1.5 of its own rpm (above the idle range)
+                // a layer heard at more than 30% weight is pitched within 1/1.4..1.4 of its own rpm (above the idle range; the
+                // limiter loop is made at a bouncing rpm)
                 for (int i = 0; i < f.W.Length; i++)
-                    if (f.W[i] > 0.3f && f.Rpm > spec.IdleRpm * 1.2f)
+                    if (f.W[i] > 0.3f && f.Rpm > spec.IdleRpm * 1.2f && i != f.W.Length - 1)
                         maxPitchDev = Math.Max(maxPitchDev, Math.Abs((float)Math.Log(f.P[i])));
             }
             if (minPow < 0.9f || maxPow > 1.1f) bad.Add($"mix power {minPow:F2}..{maxPow:F2}");
             if (maxRpm > spec.RedlineRpm + 1) bad.Add($"rpm {maxRpm:F0} above redline");
-            if (maxPitchDev > Math.Log(1.5)) bad.Add($"pitch factor {Math.Exp(maxPitchDev):F2}");
+            if (maxPitchDev > Math.Log(1.4)) bad.Add($"pitch factor {Math.Exp(maxPitchDev):F2}");
             if (maxGear < spec.Gears.Length - 1) bad.Add($"top gear {maxGear + 1} of {spec.Gears.Length} never reached");
             if (skipped) bad.Add("gear skipped while riding");
             int shifts = events.Count(e => e.sound == "shift");
@@ -227,7 +229,7 @@ namespace SimHarness
             }
             Add("S1", "engine sound: files exist, gears, equal-power layer mix, small pitch factors", bad.Count == 0,
                 string.Join("; ", parts) + (bad.Count > 0 ? " | " + string.Join(", ", bad) : ""),
-                "all layer files, top gear reached, power 0.9..1.1, pitch within x1.5");
+                "all layer files, top gear reached, power 0.9..1.1, pitch within x1.4");
         }
     }
 }

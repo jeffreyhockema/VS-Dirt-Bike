@@ -12,14 +12,16 @@ namespace DirtBike.Sim
     {
         public string Sounds = "dirtbike:sounds/engine/dirtbike/";
         public float IdleRpm = 1750, RedlineRpm = 11800;
+        /// <summary>2 (fires every revolution) or 4 (every other): one engine cycle is 360 * Stroke / 2 degrees.</summary>
+        public int Stroke = 2;
         /// <summary>The rpm the full-throttle (on-load) loops were made at, ascending.</summary>
-        public float[] OnRpm = { 2600, 4200, 6000, 8200, 10600 };
+        public float[] OnRpm = { 2400, 3100, 4000, 5200, 6800, 8800, 11000 };
         /// <summary>The rpm the closed-throttle (overrun) loops were made at, ascending, all above idle.</summary>
-        public float[] OffRpm = { 2800, 4300, 6500, 9500 };
+        public float[] OffRpm = { 2400, 3500, 5000, 7200, 10000 };
         /// <summary>Road speed at the redline in each gear, as a fraction of the vehicle's boost top speed.</summary>
         public float[] Gears = { 0.22f, 0.34f, 0.47f, 0.62f, 0.80f, 1.06f };
         /// <summary>Seconds of cut power while the gear changes (the "braap - braap" gap).</summary>
-        public float ShiftTime = 0.11f;
+        public float ShiftTime = 0.07f;
         /// <summary>Afterfire pops on the overrun: about 10 x this per second right after closing the throttle at the redline.</summary>
         public float PopRate = 0.25f;
         public int Pops = 4;
@@ -61,6 +63,7 @@ namespace DirtBike.Sim
         public void Validate()
         {
             if (!(IdleRpm > 0) || !(RedlineRpm > IdleRpm)) throw new ArgumentException("engine: idle must be > 0 and below redline");
+            if (Stroke != 2 && Stroke != 4) throw new ArgumentException("engine: stroke must be 2 or 4");
             if (OnRpm == null || OnRpm.Length == 0 || OffRpm == null || Gears == null || Gears.Length == 0)
                 throw new ArgumentException("engine: on, off and gears must be non-empty arrays");
             for (int i = 1; i < OnRpm.Length; i++) if (!(OnRpm[i] > OnRpm[i - 1])) throw new ArgumentException("engine: on rpm must ascend");
@@ -91,6 +94,9 @@ namespace DirtBike.Sim
     {
         public readonly EngineSpec Spec;
         public float Rpm, Load, Limiter;
+        /// <summary>Engine cycles turned so far (crank phase; the loops all start at the same crank angle, so a layer
+        /// started late can join in step with the others).</summary>
+        public double Phase;
         public int Gear;
         /// <summary>Per layer (Spec.LayerName order): volume weight 0..1 and pitch.</summary>
         public readonly float[] Weight, Pitch;
@@ -167,9 +173,11 @@ namespace DirtBike.Sim
             float rate = free ? (target > Rpm ? 7f : 3.5f) : shifting ? 22f : 20f;
             Rpm += (target - Rpm) * Exp1(dt, rate);
             Rpm = Clamp(Rpm, idle * 0.85f, red);
+            Phase = (Phase + Rpm / 60.0 / (Spec.Stroke / 2) * dt) % 1e6;
 
             // load: throttle, plus a working engine on climbs; nothing while the gear changes
             float loadTarget = shifting ? 0f : Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
+            if (free) loadTarget *= 0.65f;   // free-revving: wide open but nothing to push against
             Load += (loadTarget - Load) * Exp1(dt, shifting ? 40f : 12f);
             bool atLimiter = Rpm >= red * 0.985f && thr > 0.5f && target >= red;
             Limiter += ((atLimiter ? 1f : 0f) - Limiter) * Exp1(dt, 14f);

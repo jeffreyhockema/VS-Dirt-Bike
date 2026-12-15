@@ -142,7 +142,11 @@ namespace DirtBike
                 s.SetPosition(sx, sy, sz);
                 s.SetPitch(GameMath.Clamp(model.Pitch[i] * doppler * f.PitchScale, 0.3f, 2.5f));
                 s.SetVolume(Math.Min(1f, vol));
-                if (!s.IsPlaying) s.Start();
+                if (!s.IsPlaying)
+                {
+                    s.Start();
+                    if (i != layers.Length - 1) AlignPhase(i);   // the limiter loop bounces: it has no fixed cycle count
+                }
             }
 
             if (model.ShiftedBy != 0)
@@ -151,6 +155,39 @@ namespace DirtBike
             if (model.PopVariant >= 0)
                 OneShot("pop" + (model.PopVariant + 1), pose.X, pose.BaseY, pose.Z, model.PopPitch * doppler, 48,
                         f.Volume * MasterGain * model.PopVolume);
+        }
+
+        /// <summary>Engine cycles in loop i (every loop is a whole number of cycles at its rpm, starting at the same crank angle).</summary>
+        double Cycles(int i, ILoadedSound s)
+        {
+            double c = Math.Round(s.SoundLengthSeconds * spec.LayerRpm(i) / 60.0 / (spec.Stroke / 2));
+            return c >= 1 ? c : 1;
+        }
+
+        /// <summary>
+        /// Starts a (re)started loop at the crank phase of the loops already playing, so the layers stay in step
+        /// (crossfading two loops out of phase would comb-filter the combustion pulses). They then stay locked: each is
+        /// pitched by rpm / its own rpm, so every loop turns through its cycles at the engine's rate.
+        /// </summary>
+        void AlignPhase(int i)
+        {
+            ILoadedSound s = layers[i];
+            try
+            {
+                double phase = model.Phase;
+                for (int j = 0; j < layers.Length; j++)
+                {
+                    ILoadedSound o = layers[j];
+                    if (j == i || j == layers.Length - 1 || o == null || !o.IsPlaying || !(o.SoundLengthSeconds > 0)) continue;
+                    phase = o.PlaybackPosition / o.SoundLengthSeconds * Cycles(j, o);
+                    break;
+                }
+                double cyc = Cycles(i, s);
+                double whole = Math.Floor(model.Phase) % cyc;
+                double frac = phase - Math.Floor(phase);
+                s.PlaybackPosition = (float)((whole + frac) / cyc * s.SoundLengthSeconds);
+            }
+            catch (Exception) { /* a sound that cannot seek keeps playing from its start */ }
         }
 
         ILoadedSound Load(int i, float x, float y, float z)
