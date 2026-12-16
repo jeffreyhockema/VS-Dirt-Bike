@@ -49,10 +49,14 @@ VEHICLES = {
         # cycle-to-cycle combustion variation (esrender --cycle-var: relative std. dev. of each combustion's burning
         # efficiency and flame speed), set for a 1.5-2 dB cycle energy spread on load (was 0.3 dB, perfectly regular)
         cycle_var=(0.04, 0.12),
+        low_var=(2600, 0.8),               # the slowest loops were the roughest (a cycle 6.5 dB weak at 1900)
         # loudness re the top on-load loop: on-load rises lo -> hi over the band (log rpm), overrun off_drop below
         # on-load at its rpm (lo at the bottom of the band -> hi at the top: engine braking keeps more presence at high
         # rpm), idle and limiter fixed; gain_db: the whole vehicle
         levels=dict(on=(-10.0, 0.0), off_drop=(10.0, 7.0), idle=-17.0, limiter=-1.0, gain_db=0.0),
+        # the intake (simulated inflow -> airbox): its level re the exhaust at the top on-load loop, and the airbox's
+        # resonant band (Hz); the simulation sets its level everywhere else
+        intake=dict(db=-16.0, band=(250, 900)),
         # tone match: the long-term spectrum of a real quad's on-load cycles (eq.rpm) on our on-load layers near
         # eq.layers; the other vehicles reuse the curve this gives (same synthesizer, same exhaust response)
         eq=dict(file="bsb_0712.wav", trim=(0.0, 32.3), max_rpm=5000, rpm=(2600, 4700), layers=(3500, 4700),
@@ -60,12 +64,16 @@ VEHICLES = {
     ),
     "dirtbike": dict(
         script="mx250.mr", node="mx250", ir="minimal_muffling_02", idle_throttle=0.0, loop_s=4.0,
-        cycle_var=(0.08, 0.25),            # this engine needs more for the same spread
+        cycle_var=(0.06, 0.20),            # this engine needs more for the same spread (0.08 / 0.25 had odd 9 dB weak cycles)
+        idle_var=0.3,
         levels=dict(on=(-10.0, 0.0), off_drop=(10.0, 8.0), idle=-17.0, limiter=-1.0, gain_db=1.5),
+        intake=dict(db=-12.0, band=(500, 2000)),   # airbox right under the rider
         eq="atv",
         # on top of the ATV's tone match: a small race single is leaner in the lows and raspier (Hz lo, Hz hi, dB)
         post_eq=((80, 160, -3), (160, 250, -3), (350, 600, 2), (800, 1500, 4), (1500, 3000, 5), (3000, 5000, 4),
                  (6000, 10000, 1)),
+        # overrun only, on top: its overrun was 2-3x brighter than on-load (above 1 kHz 23-38 % vs 8-13 %)
+        off_eq=((250, 500, 1), (1000, 2000, -1.5), (2000, 5000, -2.5)),
         # it has little power to spare at its redline and barely reaches a limiter there (one lazy cut a second):
         # the limiter is rendered cutting at this rpm, where it bounces hard, and pitched up to the redline
         limiter_rev=10600,
@@ -74,6 +82,7 @@ VEHICLES = {
         script="twin890.mr", node="twin890", ir="minimal_muffling_02", idle_throttle=0.0, loop_s=4.0,
         cycle_var=(0.05, 0.15),
         levels=dict(on=(-10.0, 0.0), off_drop=(10.0, 7.0), idle=-16.0, limiter=-1.0, gain_db=0.5),
+        intake=dict(db=-12.0, band=(180, 800)),   # two runners into one big airbox
         eq="atv",
         # a big twin: less boom, more mid growl
         post_eq=((80, 160, -2), (160, 250, -3), (350, 600, 3), (800, 1500, 4), (1500, 3000, 3), (3000, 5000, 2),
@@ -131,7 +140,7 @@ def render(v, schedule, **args):
                                         + ([cv] if any(cv) else [])).encode()
                        + open(EXE, "rb").read(65536)).hexdigest()[:16]
     pre = os.path.join(WORK, key)
-    if not os.path.exists(pre + ".wav"):
+    if not os.path.exists(pre + ".wav") or not os.path.exists(pre + ".intake.wav"):
         with open(pre + ".sched", "w") as f:
             f.write("\n".join(schedule) + "\n")
         _main_script(v, pre + ".mr", **args)
@@ -145,6 +154,10 @@ def render(v, schedule, **args):
     with open(pre + ".csv") as f:
         rows = list(csv.DictReader(f))
     frames = {k: np.array([float(r[k]) for r in rows]) for k in rows[0]}
+    ink, _ = sf.read(pre + ".intake.wav", dtype="float32", always_2d=True)
+    n = min(len(ink), len(x))
+    frames["intake_flow"] = np.pad(ink[:n, 0].astype(np.float64), (0, len(x) - n), mode="edge")   # mol/s in
+    frames["intake_press"] = np.pad(ink[:n, 1].astype(np.float64), (0, len(x) - n), mode="edge")  # Pa over 1 atm
     return x.astype(np.float64), frames
 
 
@@ -177,10 +190,19 @@ def wraps(fr, t0):
     return np.array(out)
 
 
-def hold_loop(v, x, fr, rpm, length):
+def _cut(x, s, L, F):
+    """x[s:s+L] with its first F samples crossfaded from what came after it (x[s+L:s+L+F]): a seamless loop."""
+    y = x[s:s + L].copy()
+    fade = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
+    y[:F] = y[:F] * fade + x[s + L:s + L + F] * (1 - fade)
+    return y
+
+
+def hold_loop(v, x, fr, rpm, length, extra=None):
     """A loop of whole cycles from a dyno hold: starts where the crank passes cycle angle 0, lasts about `length`.
     The cycle count is chosen so the loop is a near-integer number of samples, and the last 15 ms crossfade into what
-    the engine played next (so the wrap joins two real neighbouring cycles)."""
+    the engine played next (so the wrap joins two real neighbouring cycles). `extra` (same clock, e.g. the intake) is
+    cut at the same samples; returns (loop, cycles) or (loop, cycles, extra loop)."""
     period = SR * 60.0 * (v["stroke"] / 2) / rpm
     w = wraps(fr, fr["t"][0] + 1.4 + SETTLE)
     if len(w) == 0:
@@ -192,28 +214,33 @@ def hold_loop(v, x, fr, rpm, length):
     F = int(0.015 * SR)
     if s + L + F > len(x):
         raise RuntimeError(f"render too short for a {best}-cycle loop at {rpm} rpm")
-    y = x[s:s + L].copy()
-    fade = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
-    y[:F] = y[:F] * fade + x[s + L:s + L + F] * (1 - fade)
-    return y, best
+    if extra is not None:
+        return _cut(x, s, L, F), best, _cut(extra, s, L, F)
+    return _cut(x, s, L, F), best
 
 
 def loops(v, **args):
+    """Every loop, as {key: (exhaust loop, cycles, rpm)}, and the intake cut at the same samples {key: intake loop}."""
     jobs = {}
     for r in v["on"]:
         jobs[f"on-{r}"] = hold_schedule(v, r, 1.0, v["loop_s"])
     for r in v["off"]:
         jobs[f"off-{r}"] = hold_schedule(v, r, 0.0, v["loop_s"])
     hi = dict(args, rev_limit=v["redline"] + 1500)     # the dyno holds below the limiter
-    res = render_many(v, {k: s for k, s in jobs.items()}, **hi)
     cv = v.get("cycle_var", (0.0, 0.0))
+    low = v.get("low_var")             # (rpm, share): loops below rpm get that share of the variation
+    lowk = {k for k in jobs if low and float(k.split("-")[1]) < low[0]}
+    res = render_many(v, {k: s for k, s in jobs.items() if k not in lowk}, **hi)
+    if lowk:
+        res.update(render_many(v, {k: jobs[k] for k in lowk}, **dict(hi, cycle_var=(cv[0] * low[1], cv[1] * low[1]))))
     res["idle"] = render(v, hold_schedule(v, v["idle"], v["idle_throttle"], v["loop_s"] * 1.5),
-                         **dict(hi, cycle_var=(cv[0] * IDLE_VAR, cv[1] * IDLE_VAR)))
-    out = {}
+                         **dict(hi, cycle_var=(cv[0] * v.get("idle_var", IDLE_VAR), cv[1] * v.get("idle_var", IDLE_VAR))))
+    out, ink = {}, {}
     for k, (x, fr) in res.items():
         rpm = v["idle"] if k == "idle" else float(k.split("-")[1])
-        y, c = hold_loop(v, x, fr, rpm, v["loop_s"] * (1.5 if k == "idle" else 1.0))
+        y, c, yi = hold_loop(v, x, fr, rpm, v["loop_s"] * (1.5 if k == "idle" else 1.0), intake_audio(v, fr, len(x)))
         out[k] = (y, c, rpm)
+        ink[k] = yi
     # the limiter: pulled up to just under the cut on the dyno at full throttle, then let go into the limiter; a
     # stretch of bouncing, crossfaded round
     cut = v.get("limiter_rev", v["rev_limit"])
@@ -221,9 +248,8 @@ def loops(v, **args):
                    **dict(args, rev_limit=cut))
     t0 = 0.6 + 1.6 + 0.6
     s, L, F = int(t0 * SR), int(1.5 * SR), int(0.04 * SR)
-    y = x[s:s + L].copy()
-    fade = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
-    y[:F] = y[:F] * fade + x[s + L:s + L + F] * (1 - fade)
+    y = _cut(x, s, L, F)
+    yi = _cut(intake_audio(v, fr, len(x)), s, L, F)
     lim = fr["rpm"][(fr["t"] > t0) & (fr["t"] < t0 + 1.5)]
     if lim.max() < cut - 400:
         raise RuntimeError(f"the engine does not reach its limiter ({lim.max():.0f} rpm)")
@@ -232,8 +258,24 @@ def loops(v, **args):
         # just under the redline, where the bounce of an engine that cuts at the redline sits
         k = lim.mean() / (v["redline"] - 100)
         y = signal.resample(y, int(round(len(y) * k)))
+        yi = signal.resample(yi, len(y))
     out["limiter"] = (y, 1, float(v["redline"]))
-    return out
+    ink["limiter"] = yi
+    return out, ink
+
+
+def intake_audio(v, fr, n):
+    """The intake's sound from the simulated air flowing in from the atmosphere (esrender's intake capture): a small
+    opening radiates as a monopole, so the pressure it sends out follows the rate of change of the inflow. That goes
+    through the airbox (`intake.band`: a second-order resonance between its Helmholtz low end and its snorkel, plus a
+    gentle low-pass above), so each vehicle's induction roar has its own colour. Unscaled; same clock as the exhaust
+    audio (both run on the simulation's time)."""
+    q = fr["intake_flow"][:n]
+    d = np.gradient(q) * SR
+    lo, hi = v["intake"]["band"]
+    d = signal.sosfilt(signal.butter(4, 9000, fs=SR, output="sos"), d)          # the simulation's step texture
+    d = signal.sosfilt(signal.butter(1, (lo, hi), "band", fs=SR, output="sos"), d)
+    return signal.sosfilt(signal.butter(1, hi * 2.5, fs=SR, output="sos"), d)
 
 
 REGIONS = ((320, 650), (1000, 16000))     # the low-mid exhaust resonances; the rasp above
@@ -357,7 +399,7 @@ def start_schedule(v):
     return ["0.7 start 0.25", "0.4 free 0.0", f"0.7 {v['idle']} 0.0 ramp", f"0.6 {v['idle']} 0.0"]
 
 
-def level_ride(x, ceiling):
+def level_ride(x, ceiling, gain_only=False):
     """A slow gain rider: holds the 50 ms RMS at or under `ceiling` (10 ms attack, 150 ms release)."""
     n = int(0.05 * SR)
     env = np.sqrt(np.convolve(x ** 2, np.ones(n) / n, mode="same")) + 1e-12
@@ -367,7 +409,7 @@ def level_ride(x, ceiling):
     for i, w in enumerate(want):
         cur = w + (cur - w) * (a if w < cur else r)
         g[i] = cur
-    return x * g
+    return g if gain_only else x * g
 
 
 def afterfire(v, c=None, g=None):
@@ -405,13 +447,93 @@ def _rms(x):
     return float(np.sqrt(np.mean(x ** 2)))
 
 
-def build(name, out_dir=None, **override):
+STARTER_DB = -9.0   # the starter motor's RMS while cranking, re the idle loop
+
+
+def starter_motor(v, fr, caught, n):
+    """The electric starter, which the simulation drives but does not sound: a DC motor geared to the crank (ratio
+    `ratio`), so it slows and labours on every compression stroke, as the simulated cranking speed shows. Commutator
+    whine (`bars` per motor turn), the pinion meshing with the ring gear (`teeth` per motor turn), brush noise riding
+    on the commutation, and a solenoid clunk as it engages. Runs from the start until 0.1 s after the engine catches,
+    then fades out over 80 ms. Unscaled."""
+    p = v.get("starter", {})
+    ratio, bars, teeth = p.get("ratio", 14.0), p.get("bars", 10), p.get("teeth", 9)
+    t = np.arange(n) / SR
+    rpm = np.interp(t, fr["t"], fr["rpm"])
+    m = rpm * ratio / 60.0                                     # motor revolutions per second
+    ph = np.cumsum(m) / SR
+    mean = np.mean(m[t < caught]) if np.any(t < caught) else np.mean(m)
+    load = np.clip(1 + 1.2 * (mean - m) / max(mean, 1e-6), 0.4, 2.2)   # slower = more current = louder
+    rng = np.random.default_rng(int(hashlib.sha1((v["name"] + "starter").encode()).hexdigest()[:8], 16))
+    whine = (np.sin(2 * np.pi * bars * ph) + 0.45 * np.sin(2 * np.pi * 2 * bars * ph + 0.7)
+             + 0.2 * np.sin(2 * np.pi * 3 * bars * ph + 1.9))
+    mesh = (np.sin(2 * np.pi * teeth * ph) + 0.6 * np.sign(np.sin(2 * np.pi * teeth * ph)) * 0.5)
+    mesh = signal.sosfilt(signal.butter(2, (150, 700), "band", fs=SR, output="sos"), mesh)
+    brush = signal.sosfilt(signal.butter(2, (2000, 6000), "band", fs=SR, output="sos"), rng.normal(0, 1, n))
+    brush *= 0.5 + 0.5 * np.abs(np.sin(np.pi * bars * ph))
+    y = (0.55 * whine + 1.0 * mesh / (np.std(mesh) + 1e-12) * 0.5 + 0.25 * brush) * load
+    env = np.clip(t / 0.02, 0, 1) * np.clip(1 - (t - caught - 0.1) / 0.08, 0, 1)
+    y *= env
+    # the solenoid throwing the pinion in: a short dull clunk
+    k = np.zeros(n)
+    k[int(0.004 * SR)] = 1.0
+    clunk = signal.sosfilt(signal.butter(2, (120, 900), "band", fs=SR, output="sos"), k)
+    clunk *= np.exp(-t / 0.03)
+    return y / (_rms(y[t < caught]) + 1e-12) + 2.5 * clunk / (np.max(np.abs(clunk)) + 1e-12)
+
+
+def _play(buf, pitch, n):
+    pos = (np.arange(n) * pitch) % len(buf)
+    i0 = np.floor(pos).astype(int)
+    fr = pos - i0
+    return buf[i0] * (1 - fr) + buf[(i0 + 1) % len(buf)] * fr
+
+
+def xfade_rho(out, v):
+    """Per rpm interval, the correlation of its two loops as the game plays them at the crossfade's midpoint (both
+    pitched to the interval's geometric middle, both from crank angle 0): the on-load bands, then idle and the
+    overrun bands (EngineSpec.XfadeOn / XfadeOff)."""
+    res = {}
+    for kind, keys in (("on", [f"on-{r}" for r in v["on"]]), ("off", ["idle"] + [f"off-{r}" for r in v["off"]])):
+        rr = []
+        for ka, kb in zip(keys[:-1], keys[1:]):
+            a, b = out[ka][2], out[kb][2]
+            m, n = np.sqrt(a * b), 4 * SR
+            x, y = _play(out[ka][0], m / a, n), _play(out[kb][0], m / b, n)
+            rr.append(float(np.mean(x * y) / np.sqrt(np.mean(x ** 2) * np.mean(y ** 2))))
+        res[kind] = rr
+    return res
+
+
+def write_xfade(name, rho):
+    """Puts xfadeOn / xfadeOff into the entity json's engine block (after its off: line)."""
+    import re
+    path = os.path.join(ENTITIES, name + ".json")
+    txt = open(path, encoding="utf-8", newline="").read()
+    nl = "\r\n" if "\r\n" in txt else "\n"
+    line = lambda ind: (f"{ind}xfadeOn: [{', '.join(f'{x:.2f}' for x in rho['on'])}], "
+                        f"xfadeOff: [{', '.join(f'{x:.2f}' for x in rho['off'])}],")
+    txt = re.sub(r"[ \t]*xfadeOn:[^\n]*\n", "", txt)
+    m = re.search(r"([ \t]*)off\s*:\s*\[[^\]]*\],?[ \t]*\r?\n", txt[txt.index("engine: {"):])
+    at = txt.index("engine: {") + m.end()
+    txt = txt[:at] + line(m.group(1)) + nl + txt[at:]
+    open(path, "w", encoding="utf-8", newline="").write(txt)
+
+
+def off_curve(c, v):
+    return post_curve(c, v["off_eq"]) if v.get("off_eq") else np.zeros(len(c))
+
+
+def build(name, out_dir=None, parts="both", write_assets=True, **override):
+    """Renders and writes every layer, start, stop and pops for a vehicle. parts: "both" (shipped), or "exhaust" /
+    "intake" alone at their levels in the full mix (for listening to each source); only "both" records the build."""
     sys.path.insert(0, HERE)
     import gen_sounds as gs
     v = vehicle(name, **override)
-    lp = loops(v)
+    lp, ink = loops(v)
     tm = tone_match(v, lp)
     sh = {}
+    c = g = None
     if tm:
         c, g, ncyc = tm
         print(f"  tone match ({v['eq'] if isinstance(v['eq'], str) else v['eq']['file']}, {ncyc} cycles):",
@@ -420,13 +542,27 @@ def build(name, out_dir=None, **override):
         if v.get("post_eq"):
             g = g + post_curve(c, v["post_eq"])
             print("  + vehicle EQ:", " ".join(f"{cc:.0f}:{gg:+.1f}" for cc, gg in zip(c[::3], post_curve(c, v["post_eq"])[::3])))
-        lp = {k: (eq_loop(y, c, g), cy, r) for k, (y, cy, r) in lp.items()}
+        lp = {k: (eq_loop(y, c, g + (off_curve(c, v) if k.startswith("off-") else 0)), cy, r) for k, (y, cy, r) in lp.items()}
+    # the intake, mixed under the exhaust: one gain per vehicle, so that at its loudest (re the exhaust) on full
+    # throttle it sits intake.db under the exhaust; everywhere else the simulation decides how loud it is (closed
+    # throttle: the plate chokes the flow and the intake goes nearly quiet; low revs: slower air, weaker pulses)
+    topk = f"on-{v['on'][-1]}"
+    peak = max((_rms(ink[k]) / _rms(lp[k][0]), k) for k in lp if k.startswith("on-"))
+    k_in = 10 ** (v["intake"]["db"] / 20) / peak[0]
+    ink = {k: y * k_in for k, y in ink.items()}
+    rel = {k: 20 * np.log10(_rms(ink[k]) / _rms(lp[k][0]) + 1e-12) for k in lp}
+    print("  intake re exhaust (dB):", " ".join(f"{k}:{d:+.0f}" for k, d in rel.items()))
+    both = {k: (y + ink[k], cy, r) for k, (y, cy, r) in lp.items()}
+    if tm:
         for kind in ("on", "off"):
-            sh.update(even_brightness(lp, kind))
+            sh.update(even_brightness(both, kind))
         print("  evening (dB, 320-650 Hz / above 1 kHz):", " ".join(f"{k}:{a:+.1f}/{b:+.1f}" for k, (a, b) in sh.items()))
-        lp.update({k: (eq_loop(lp[k][0], c, region_curve(c, d)), lp[k][1], lp[k][2]) for k, d in sh.items()})
+        for k, dd in sh.items():
+            lp[k] = (eq_loop(lp[k][0], c, region_curve(c, dd)), lp[k][1], lp[k][2])
+            ink[k] = eq_loop(ink[k], c, region_curve(c, dd))
+            both[k] = (lp[k][0] + ink[k], lp[k][1], lp[k][2])
     lv = v["levels"]
-    top = _rms(lp[f"on-{v['on'][-1]}"][0])
+    top = _rms(both[topk][0])
     lo, hi = np.log(v["on"][0]), np.log(v["on"][-1])
 
     def frac(r):
@@ -436,57 +572,73 @@ def build(name, out_dir=None, **override):
         return lv["on"][0] + frac(r) * (lv["on"][1] - lv["on"][0])
 
     def off_drop(r):
-        d = lv["off_drop"]
-        return d[0] + frac(r) * (d[1] - d[0]) if isinstance(d, (tuple, list)) else d
+        dd = lv["off_drop"]
+        return dd[0] + frac(r) * (dd[1] - dd[0]) if isinstance(dd, (tuple, list)) else dd
     natural, scale = {}, {}
-    for k, (y, cy, r) in list(lp.items()):
+    for k, (y, cy, r) in list(both.items()):
         natural[k] = 20 * np.log10(_rms(y) / top)
         want = (lv["idle"] if k == "idle" else lv["limiter"] if k == "limiter"
                 else on_db(r) - (off_drop(r) if k.startswith("off-") else 0.0))
         scale[k] = (top / _rms(y)) * 10 ** (want / 20)
-        lp[k] = (y * scale[k], cy, r)
+    pick = {"both": lambda k: both[k][0], "exhaust": lambda k: lp[k][0], "intake": lambda k: ink[k]}[parts]
     gain = 0.2 / top * 10 ** (lv.get("gain_db", 0.0) / 20)
     d = out_dir or os.path.join(OUT, name)
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
         if f.endswith(".ogg") and (f.startswith(("on-", "off-", "pop")) or f in ("idle.ogg", "limiter.ogg", "start.ogg", "stop.ogg")):
             os.remove(os.path.join(d, f))
-    for k, (y, cy, r) in lp.items():
-        z = gs.softlimit(y * gain)
+    out = {}
+    for k, (y, cy, r) in both.items():
+        z = gs.softlimit(pick(k) * scale[k] * gain)
+        out[k] = (z, cy, r)
         gs.write(os.path.join(d, k + ".ogg"), z)
-        print(f"  {k:10s} {r:6.0f} rpm  cycles {cy:3d}  natural {natural[k]:6.1f} dB  rms {20 * np.log10(_rms(z)):5.1f} dB"
+        print(f"  {k:10s} {r:6.0f} rpm  cycles {cy:3d}  natural {natural[k]:6.1f} dB  intake {rel[k]:+5.0f} dB  rms {20 * np.log10(_rms(z) + 1e-12):5.1f} dB"
               f"  peak {np.max(np.abs(z)):.2f}  {len(z) / SR:.2f} s")
     # start: the starter cranks with the throttle cracked open, the engine catches and flares, and the dyno eases it
     # down to exactly idle rpm by START_S (the game's startTime: the idle loop fades in over its last 0.35 s while
-    # this fades out); stop: ignition off from idle. Both at the idle loop's gain (same engine, same units).
+    # this fades out); stop: ignition off from idle. Both at the idle loop's gain (same engine, same units), with the
+    # intake; the start also gets the starter motor.
     k_idle = scale["idle"]
+    idle_rms = _rms(both["idle"][0] * k_idle)
     x, fr = render(v, start_schedule(v))
+    xi = intake_audio(v, fr, len(x)) * k_in
     if tm:
         x = eq_oneshot(x, c, g)
     caught = fr["t"][np.argmax(fr["rpm"] > 0.8 * v["idle"])]
     if fr["rpm"].max() < 0.8 * v["idle"] or caught > 1.0:
         raise RuntimeError(f"the engine does not catch on the starter (max {fr['rpm'].max():.0f} rpm)")
-    st = level_ride(x[:int(START_S * SR)] * k_idle, _rms(lp["idle"][0]) * 10 ** (START_OVER / 20))
-    st *= np.clip((START_S - np.arange(len(st)) / SR) / 0.35, 0, 1) ** 0.5
+    n = int(START_S * SR)
+    ride = level_ride((x + xi)[:n] * k_idle, idle_rms * 10 ** (START_OVER / 20), gain_only=True)   # from the full sound,
+    eng = {"both": x + xi, "exhaust": x, "intake": xi}[parts][:n] * k_idle * ride             # so the parts add up
+    mot = starter_motor(v, fr, caught, n) * idle_rms * 10 ** (STARTER_DB / 20)
+    st = eng + (mot if parts == "both" else 0)
+    st *= np.clip((START_S - np.arange(n) / SR) / 0.35, 0, 1) ** 0.5
     gs.write(os.path.join(d, "start.ogg"), gs.softlimit(st * gain))
     pre = ["0.6 start 0.2", f"0.8 {v['idle']} {v['idle_throttle']} ramp", f"{SETTLE:.3f} {v['idle']} {v['idle_throttle']}"]
     x, fr = render(v, pre + ["1.6 kill 0.0"])
+    xi = intake_audio(v, fr, len(x)) * k_in
     if tm:
         x = eq_oneshot(x, c, g)
-    s = int((0.6 + 0.8 + SETTLE - 0.05) * SR)
-    sp = x[s:s + int(1.5 * SR)] * k_idle
+    s0 = int((0.6 + 0.8 + SETTLE - 0.05) * SR)
+    sp = {"both": x + xi, "exhaust": x, "intake": xi}[parts][s0:s0 + int(1.5 * SR)] * k_idle
     sp *= np.clip(np.arange(len(sp)) / (0.02 * SR), 0, 1)
     gs.write(os.path.join(d, "stop.ogg"), gs.softlimit(sp * gain))
-    print(f"  start (catches at {caught:.2f} s) / stop rendered; gain {gain:.3g}")
-    for i, z in enumerate(afterfire(v, c if tm else None, g if tm else None)):
-        gs.write(os.path.join(d, f"pop{i + 1}.ogg"), z)
+    print(f"  start (catches at {caught:.2f} s, starter motor {STARTER_DB:+.0f} dB re idle) / stop rendered; gain {gain:.3g}")
+    for i, z in enumerate(afterfire(v, c, g if tm else None)):
+        gs.write(os.path.join(d, f"pop{i + 1}.ogg"), z * (0 if parts == "intake" else 1))
     print("  pops rendered through the exhaust response")
-    with open(os.path.join(ESIM, f"{name}-build.json"), "w") as f:   # what the layers were made from
-        json.dump(dict(engine=v["script"], ir=v["ir"], levels=lv, cycle_var=v.get("cycle_var"), post_eq=v.get("post_eq"),
-                       brightness_shelf_db=sh, natural_db=natural,
-                       tone_match=None if not tm else dict(centres=list(map(float, c)), db=list(map(float, g_tone)))), f,
-                  indent=1)
-    return lp
+    if parts == "both" and out_dir is None:
+        rho = xfade_rho(out, v)
+        write_xfade(name, rho)
+        print("  crossfade correlation (written to the entity json): on", " ".join(f"{x:+.2f}" for x in rho["on"]),
+              "/ idle+off", " ".join(f"{x:+.2f}" for x in rho["off"]))
+        with open(os.path.join(ESIM, f"{name}-build.json"), "w") as f:   # what the layers were made from
+            json.dump(dict(engine=v["script"], ir=v["ir"], levels=lv, cycle_var=v.get("cycle_var"), idle_var=v.get("idle_var"),
+                           post_eq=v.get("post_eq"), off_eq=v.get("off_eq"), intake=v["intake"], intake_re_exhaust_db=rel,
+                           brightness_db=sh, natural_db=natural,
+                           tone_match=None if not tm else dict(centres=list(map(float, c)), db=list(map(float, g_tone)))), f,
+                      indent=1)
+    return out
 
 
 # ====================================================================== demo

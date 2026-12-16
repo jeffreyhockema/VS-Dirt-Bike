@@ -66,6 +66,8 @@ namespace SimHarness
             s.StartTime = Num("startTime", s.StartTime);
             s.SoundRedline = Num("soundRedline", s.SoundRedline);
             s.Crossfade = Num("crossfade", s.Crossfade);
+            s.XfadeOn = Arr("xfadeOn", s.XfadeOn);
+            s.XfadeOff = Arr("xfadeOff", s.XfadeOff);
             s.Validate();
             return s;
         }

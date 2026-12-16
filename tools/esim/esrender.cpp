@@ -6,7 +6,9 @@
 //   hold_rpm: dyno holds crank at that speed (ramped linearly from the previous
 //   value when "ramp" is given); "free" releases the dyno; "kill" releases it with the
 //   ignition off; "start" runs the starter motor with the dyno released (needed first: it sets the spin direction).
-// Writes <out_prefix>.wav (float32 mono 44100, pre-leveler synth output) and
+// Writes <out_prefix>.wav (float32 mono 44100, pre-leveler synth output), <out_prefix>.intake.wav (float32 stereo
+// 44100 on the simulation's clock: left = air flowing in from the atmosphere through all intakes (mol/s), right =
+// mean plenum pressure above 1 atm (Pa)) and
 // <out_prefix>.csv (per 1/120 s frame: time, rpm, hold_rpm, throttle, dyno torque (N m), crank cycle angle
 // (0..4 pi) and audio samples written so far).
 #include "engine-sim/include/engine.h"
@@ -18,6 +20,7 @@
 #include "engine-sim/include/crankshaft.h"
 #include "engine-sim/scripting/include/compiler.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -50,10 +53,10 @@ static bool readWav16(const std::string &path, std::vector<int16_t> &out) {
     return false;
 }
 
-static void writeWavF32(const std::string &path, const std::vector<float> &x, int sr) {
+static void writeWavF32(const std::string &path, const std::vector<float> &x, int sr, int channels = 1) {
     std::ofstream f(path, std::ios::binary);
-    uint32_t dataBytes = (uint32_t)(x.size() * 4), riff = 36 + dataBytes, fmtSz = 16, rate = sr, br = sr * 4;
-    uint16_t fmt = 3, ch = 1, ba = 4, bits = 32;
+    uint32_t dataBytes = (uint32_t)(x.size() * 4), riff = 36 + dataBytes, fmtSz = 16, rate = sr, br = sr * 4 * channels;
+    uint16_t fmt = 3, ch = (uint16_t)channels, ba = (uint16_t)(4 * channels), bits = 32;
     f.write("RIFF", 4); f.write((char *)&riff, 4); f.write("WAVE", 4);
     f.write("fmt ", 4); f.write((char *)&fmtSz, 4); f.write((char *)&fmt, 2); f.write((char *)&ch, 2);
     f.write((char *)&rate, 4); f.write((char *)&br, 4); f.write((char *)&ba, 2); f.write((char *)&bits, 2);
@@ -118,6 +121,8 @@ int main(int argc, char **argv) {
     const double dt = 1.0 / 120.0;
     double t = 0, segStart = 0, prevRpm = segs.empty() ? 0 : segs[0].rpm, speedSetting = 0;
     std::vector<int16_t> scratch(48000);
+    std::vector<float> intake;
+    double simT = 0, prevFlow = 0, prevPress = 0; long long inK = 0;
     for (size_t k = 0; k < segs.size(); ++k) {
         const Seg &g = segs[k];
         double segT = 0;
@@ -132,7 +137,25 @@ int main(int argc, char **argv) {
             engine->setSpeedControl(speedSetting);
             sim->startFrame(dt);
             int steps = 0;
-            while (sim->simulateStep()) ++steps;
+            while (sim->simulateStep()) {
+                ++steps;
+                // intake: inflow from the atmosphere and plenum pressure after this step, resampled to 44100 Hz
+                double flow = 0, press = 0;
+                for (int i = 0; i < engine->getIntakeCount(); ++i) {
+                    flow += engine->getIntake(i)->m_flow;
+                    press += engine->getIntake(i)->m_system.pressure() - units::pressure(1.0, units::atm);
+                }
+                flow /= sim->getTimestep();
+                press /= std::max(1, engine->getIntakeCount());
+                const double ts = simT + sim->getTimestep();
+                while (inK / 44100.0 <= ts) {
+                    const double a = (inK / 44100.0 - simT) / (ts - simT);
+                    intake.push_back((float)(prevFlow + a * (flow - prevFlow)));
+                    intake.push_back((float)(prevPress + a * (press - prevPress)));
+                    ++inK;
+                }
+                simT = ts; prevFlow = flow; prevPress = press;
+            }
             sim->endFrame();
             if (synth.m_inputChannels[0].data.size() > 0) synth.renderAudio();
             sim->readAudioOutput((int)scratch.size(), scratch.data());  // discard int16 copy
@@ -144,6 +167,7 @@ int main(int argc, char **argv) {
         if (!g.free) prevRpm = g.rpm; else prevRpm = engine->getRpm();
     }
     writeWavF32(std::string(argv[3]) + ".wav", raw, 44100);
+    writeWavF32(std::string(argv[3]) + ".intake.wav", intake, 44100, 2);
     std::cerr << "rendered " << raw.size() / 44100.0 << " s audio, " << t << " s sim\n";
     synth.m_rawCapture = nullptr;
     return 0;

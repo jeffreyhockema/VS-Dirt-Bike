@@ -15,7 +15,7 @@ private node wires {
 public node mx250 {
     alias output __out: engine;
     input rev_limit: 12100 * units.rpm;
-    input exhaust_ir: ir_lib.mild_exhaust_0;
+    input exhaust_ir: ir_lib.minimal_muffling_02;     // tools/esim_engine.py passes each vehicle's own
 
     engine engine(
         name: "250 single (dirt bike)",
@@ -147,12 +147,14 @@ public node mx250 {
 
 public node mx250_transmission {
     alias output __out: transmission;
+    // gear count as the game's; the renders hold the crank on the dyno or rev it free, never in gear
     transmission transmission(max_clutch_torque: 60 * units.lb_ft)
     transmission.add_gear(3.0)
     transmission.add_gear(2.0)
     transmission.add_gear(1.5)
     transmission.add_gear(1.2)
     transmission.add_gear(1.0)
+    transmission.add_gear(0.85)
 }
 
 public node mx250_vehicle {

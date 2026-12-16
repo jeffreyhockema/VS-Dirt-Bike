@@ -19,7 +19,7 @@ index ffbf4a2..0305f1e 100644
  
  #endif /* ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H */
 diff --git a/src/combustion_chamber.cpp b/src/combustion_chamber.cpp
-index d01d56c..98a5d7a 100644
+index d01d56c..12365f5 100644
 --- a/src/combustion_chamber.cpp
 +++ b/src/combustion_chamber.cpp
 @@ -10,6 +10,12 @@
@@ -35,7 +35,7 @@ index d01d56c..98a5d7a 100644
  
  CombustionChamber::CombustionChamber() {
      m_crankcasePressure = 0.0;
-@@ -220,6 +226,15 @@ void CombustionChamber::ignite() {
+@@ -220,6 +226,16 @@ void CombustionChamber::ignite() {
              m_system.pressure(),
              calculateFiringPressure(),
              units::pressure(160, units::psi));
@@ -43,10 +43,11 @@ index d01d56c..98a5d7a 100644
 +        if (es_cycle_efficiency_var > 0 || es_cycle_speed_var > 0) {
 +            static std::mt19937 gen(20261216);
 +            std::normal_distribution<double> nd(0.0, 1.0);
-+            const double e = 1.0 + es_cycle_efficiency_var * nd(gen);
++            auto draw = [&]() { const double z = nd(gen); return z < -2.5 ? -2.5 : (z > 2.5 ? 2.5 : z); };   // bounded at 2.5 sigma
++            const double e = 1.0 + es_cycle_efficiency_var * draw();
 +            m_flameEvent.efficiency *= (e < 0.5) ? 0.5 : (e > 1.15 ? 1.15 : e);
 +            if (m_flameEvent.efficiency > 1.0) m_flameEvent.efficiency = 1.0;
-+            m_flameEvent.flameSpeed *= std::exp(es_cycle_speed_var * nd(gen));
++            m_flameEvent.flameSpeed *= std::exp(es_cycle_speed_var * draw());
 +        }
      }
  }

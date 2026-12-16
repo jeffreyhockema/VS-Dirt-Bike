@@ -39,6 +39,13 @@ namespace DirtBike.Sim
         /// recorded engine crossfades over a narrower stretch and plays one loop alone either side of it.
         /// </summary>
         public float Crossfade = 1;
+        /// <summary>
+        /// Per rpm interval (on-load bands; then idle and the overrun bands), the correlation of its two loops when
+        /// both play at the same rpm and crank angle (tools/esim_engine.py measures it). Loops of one engine share
+        /// strongly periodic harmonics, so an equal-power crossfade adds them to 1 + rho x sin(pi f) of the expected
+        /// power: rho -0.6 dips the midpoint 4 dB. The crossfade divides that out (at most 3 dB either way). Empty: 0.
+        /// </summary>
+        public float[] XfadeOn = new float[0], XfadeOff = new float[0];
 
         /// <summary>The rpm the engine sounds at for a game rpm (see <see cref="SoundRedline"/>).</summary>
         public float SoundRpm(float rpm) =>
@@ -89,6 +96,10 @@ namespace DirtBike.Sim
                 if (!(OffRpm[i] > (i == 0 ? IdleRpm : OffRpm[i - 1]))) throw new ArgumentException("engine: off rpm must ascend from idle");
             for (int i = 0; i < Gears.Length; i++)
                 if (!(Gears[i] > (i == 0 ? 0 : Gears[i - 1]))) throw new ArgumentException("engine: gears must ascend");
+            XfadeOn ??= new float[0];
+            XfadeOff ??= new float[0];
+            if (XfadeOn.Length != 0 && XfadeOn.Length != OnRpm.Length - 1) throw new ArgumentException("engine: xfadeOn needs one value per on interval");
+            if (XfadeOff.Length != 0 && XfadeOff.Length != OffRpm.Length) throw new ArgumentException("engine: xfadeOff needs one value per idle/off interval");
         }
     }
 
@@ -237,10 +248,22 @@ namespace DirtBike.Sim
             }
             if (p > 0 && rng.NextDouble() < p)
             {
-                PopVariant = rng.Next(Spec.Pops);
+                PopVariant = PickPop(Math.Max(0f, Math.Min(1f, hi)));
                 PopPitch = 0.9f + 0.22f * (float)rng.NextDouble();
                 PopVolume = (0.45f + 0.55f * (float)rng.NextDouble()) * (0.5f + 0.5f * Math.Max(0f, hi));
             }
+        }
+
+        /// <summary>
+        /// Which afterfire: with the usual four (crack, dull double thud, crackle, triple bang), sharp cracks get likelier
+        /// at high revs, dull thuds at low revs, and the multi-bang ones stay rare. hi: 0 (low revs) .. 1 (redline).
+        /// </summary>
+        int PickPop(float hi)
+        {
+            if (Spec.Pops != 4) return rng.Next(Spec.Pops);
+            float w0 = 0.25f + 0.45f * hi, w1 = 0.55f - 0.4f * hi, w2 = 0.12f, w3 = 0.08f;
+            float u = (float)rng.NextDouble() * (w0 + w1 + w2 + w3);
+            return u < w0 ? 0 : u < w0 + w1 ? 1 : u < w0 + w1 + w2 ? 2 : 3;
         }
 
         void Mix()
@@ -250,15 +273,16 @@ namespace DirtBike.Sim
             float wOn = (float)Math.Sin(Load * Math.PI / 2), wOff = (float)Math.Cos(Load * Math.PI / 2);
             // the limiter loop only near the redline (the revs fall faster than the flag when the wheel bites)
             float lim = Clamp(Limiter, 0, 1) * Clamp((Rpm / Spec.RedlineRpm - 0.9f) / 0.07f, 0, 1);
-            Bands(0, nOn, wOn * (float)Math.Cos(lim * Math.PI / 2));
-            Bands(nOn, nOff + 1, wOff);   // idle + off bands
+            Bands(0, nOn, wOn * (float)Math.Cos(lim * Math.PI / 2), Spec.XfadeOn);
+            Bands(nOn, nOff + 1, wOff, Spec.XfadeOff);   // idle + off bands
             Weight[Weight.Length - 1] = wOn * (float)Math.Sin(lim * Math.PI / 2);
             float sound = Spec.SoundRpm(Rpm);
             for (int i = 0; i < Weight.Length; i++) Pitch[i] = Clamp(sound / Spec.SoundRpm(Spec.LayerRpm(i)), 0.5f, 2f);
         }
 
-        /// <summary>Equal-power crossfade of the two layers (of a run of ascending rpm) around the rpm.</summary>
-        void Bands(int first, int count, float total)
+        /// <summary>Equal-power crossfade of the two layers (of a run of ascending rpm) around the rpm, corrected for
+        /// how the two loops correlate (rho, per interval; see <see cref="EngineSpec.XfadeOn"/>).</summary>
+        void Bands(int first, int count, float total, float[] rho)
         {
             if (total <= 0) return;
             float r0 = Spec.LayerRpm(first), rn = Spec.LayerRpm(first + count - 1);
@@ -270,8 +294,11 @@ namespace DirtBike.Sim
                 if (Rpm > b) continue;
                 float f = (float)(Math.Log(Rpm / a) / Math.Log(b / a));
                 f = Clamp((f - 0.5f) / Spec.Crossfade + 0.5f, 0, 1);
-                Weight[i] += total * (float)Math.Cos(f * Math.PI / 2);
-                Weight[i + 1] += total * (float)Math.Sin(f * Math.PI / 2);
+                int j = i - first;
+                float p = 1f + (j < rho.Length ? rho[j] : 0f) * (float)Math.Sin(f * Math.PI);
+                float g = 1f / (float)Math.Sqrt(Clamp(p, 0.5f, 2f));   // within 3 dB
+                Weight[i] += total * g * (float)Math.Cos(f * Math.PI / 2);
+                Weight[i + 1] += total * g * (float)Math.Sin(f * Math.PI / 2);
                 return;
             }
         }

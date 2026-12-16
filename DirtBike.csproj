@@ -51,6 +51,9 @@
   <ItemGroup>
     <Compile Remove="tools\**" />
     <None Remove="tools\**" />
+    <!-- review packs (ignored by git) carry source copies -->
+    <Compile Remove="sound-samples\**" />
+    <None Remove="sound-samples\**" />
     <!-- sim/ holds the engine-independent physics core and its offline test harness (own projects) -->
     <Compile Remove="sim\**" />
     <None Remove="sim\**" />
