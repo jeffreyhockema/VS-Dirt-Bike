@@ -13,3 +13,4 @@ tools/recordings/
 # Engine Simulator build and renders (tools/esim/setup.sh)
 tools/esim/.build/
 tools/esim/.work/
+tools/shots/shotbot/out/
