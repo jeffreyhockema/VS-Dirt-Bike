@@ -1,0 +1,41 @@
+diff --git a/include/path.h b/include/path.h
+index eed8798e..b59099a2 100644
+--- a/include/path.h
++++ b/include/path.h
+@@ -3,12 +3,8 @@
+ 
+ #include <string>
+ 
+-// Forward Boost declaration
+-namespace boost {
+-    namespace filesystem {
+-        class path;
+-    } /* namespace filesystem */
+-} /* namespace boost */
++#include <filesystem>
++namespace boost { namespace filesystem = ::std::filesystem; }
+ 
+ namespace piranha {
+ 
+diff --git a/src/path.cpp b/src/path.cpp
+index 6e711184..1f18c6a1 100644
+--- a/src/path.cpp
++++ b/src/path.cpp
+@@ -2,7 +2,7 @@
+ 
+ #include "../include/memory_tracker.h"
+ 
+-#include <boost/filesystem.hpp>
++#include <filesystem>
+ 
+ piranha::Path::Path(const std::string &path) {
+     m_path = nullptr;
+@@ -73,7 +73,7 @@ std::string piranha::Path::getStem() const {
+ }
+ 
+ bool piranha::Path::isAbsolute() const {
+-    return m_path->is_complete();
++    return m_path->is_absolute();
+ }
+ 
+ bool piranha::Path::exists() const {
