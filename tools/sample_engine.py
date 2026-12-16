@@ -430,26 +430,116 @@ def source_runs(sources, state, rpm, need=24, max_block=12, wins=(0.12, 0.2, 0.3
     return runs, win
 
 
-def pick_runs(sources, runs, win, rpm, m, rng):
+def pick_runs(sources, runs, win, rpm, m, rng, joins=True):
     """Runs, picked at random until they hold m cycles (the last one cut to fit), never the same run twice in a
-    row. Likelier: longer runs, nearer the target rpm, and with less rpm change along them."""
-    wt = []
+    row. Likelier: longer runs, nearer the target rpm, with less rpm change along them, used fewer times so far,
+    and (joins) that join well onto the run before: the crossfade mixes the quiet before the outgoing run's next
+    combustion with the quiet before the incoming run's first, so those two stretches should look alike (waveform
+    correlation) and the cycles either side should be about as loud."""
+    base = []
     for r in runs:
         rp = np.array([sources[si].rpm[i] for si, i in r])
         d = np.mean(np.abs(np.log(rp / rpm)))
         spread = abs(np.log(rp[-1] / rp[0]))
-        wt.append(len(r) * np.exp(-(d / max(win, 0.1)) ** 2) * np.exp(-(spread / 0.12) ** 2))
-    wt = np.array(wt) / np.sum(wt)
+        base.append(len(r) * np.exp(-(d / max(win, 0.1)) ** 2) * np.exp(-(spread / 0.12) ** 2))
+    base = np.array(base)
+
+    def quiet(s, e, P, n=64):
+        a, b = int(e - 0.75 * P), int(e - 0.25 * P)
+        if a < 0 or b > len(s.y):
+            return None
+        x = np.interp(np.linspace(a, b, n), np.arange(len(s.y)), s.y)
+        x = x - x.mean()
+        return x / (np.linalg.norm(x) + 1e-12)
+    head, tail = [], []
+    for r in runs:
+        s = sources[r[0][0]]
+        i0, i1 = r[0][1], r[-1][1]
+        head.append((quiet(s, s.ep[i0], s.P[i0]), s.level[i0]))
+        tail.append((quiet(s, s.ep[i1] + s.P[i1], s.P[i1]), s.level[i1]))
+
+    def compat(j_out, j_in):
+        (qo, lo), (qi, li) = tail[j_out], head[j_in]
+        c = float(np.dot(qo, qi)) if qo is not None and qi is not None else 0.0
+        return np.exp(2.0 * c) * np.exp(-(np.log(lo / li) / 0.3) ** 2)
+
+    uses = np.zeros(len(runs))
     seq, n, last = [], 0, -1
     while n < m:
-        j = int(rng.choice(len(runs), p=wt))
-        if len(runs) > 1 and j == last:
-            continue
+        wt = base * 0.6 ** uses
+        if joins and last >= 0:
+            wt = wt * np.array([compat(last, j) for j in range(len(runs))])
+        if len(runs) > 1 and last >= 0:
+            wt[last] = 0.0
+        j = int(rng.choice(len(runs), p=wt / wt.sum()))
+        uses[j] += 1
         last = j
         r = runs[j][: m - n]
         seq.append(r)
         n += len(r)
     return seq
+
+
+def loop_harmonics(y, cycles, H=12):
+    """Complex amplitudes of firing harmonics 1..H of a loop holding a whole number of engine cycles (its
+    cycle-locked average: the part that adds coherently with another loop), phase relative to the loop start."""
+    X = np.fft.rfft(y / (np.sqrt(np.mean(y ** 2)) + 1e-12)) * 2 / len(y)
+    return np.array([X[h * cycles] for h in range(1, H + 1)])
+
+
+def align_layers(loops, pairs, fixed, H=8, steps=96, sweeps=12):
+    """Rotates each loop (a circular shift by a fraction of its own cycle; the loop stays seamless) so that layers
+    the game crossfades add up instead of cancelling: the strongest firing harmonics of each crossfaded pair should
+    be in phase. Maximises sum over pairs of weight x sum_h Re(A_h conj(B_h)) by coordinate ascent; `fixed` keeps
+    its phase. Returns {name: shift in cycles} and the per-pair worst-harmonic interference before and after."""
+    Hs = {k: loop_harmonics(y, mm, H) for k, (y, mm, _) in loops.items()}
+    h = np.arange(1, H + 1)
+    tau = {k: 0.0 for k in Hs}
+    grid = np.arange(steps) / steps
+
+    def score(k, t):
+        s = 0.0
+        for a, b, w in pairs:
+            if k not in (a, b):
+                continue
+            o = b if k == a else a
+            A = Hs[k] * np.exp(2j * np.pi * h * t)
+            B = Hs[o] * np.exp(2j * np.pi * h * tau[o])
+            s += w * np.sum(np.real(A * np.conj(B)))
+        return s
+    for _ in range(sweeps):
+        for k in Hs:
+            if k == fixed:
+                continue
+            tau[k] = float(grid[int(np.argmax([score(k, t) for t in grid]))])
+
+    def worst(shift):
+        out = {}
+        for a, b, w in pairs:
+            A = Hs[a] * np.exp(2j * np.pi * h * shift[a])
+            B = Hs[b] * np.exp(2j * np.pi * h * shift[b])
+            pw = np.abs(A) ** 2 + np.abs(B) ** 2
+            strong = pw > 0.25 * pw.max()          # harmonics within 6 dB of the pair's strongest
+            gain = 10 * np.log10(np.abs(A + B) ** 2 / (pw + 1e-12) + 1e-12)
+            out[(a, b)] = float(gain[strong].min())
+        return out
+    return tau, worst({k: 0.0 for k in Hs}), worst(tau)
+
+
+def layer_pairs(v, loops):
+    """The pairs of loops the game crossfades, with weights: neighbouring on-load loops, the idle and neighbouring
+    overrun loops (by rpm), and each overrun / idle loop with the on-load loops nearest its rpm (by load)."""
+    on = [f"on-{r}" for r in v["on"]]
+    off = ["idle"] + [f"off-{r}" for r in v["off"]]
+    rp = {f"on-{r}": sound_rpm(v, r) for r in v["on"]}
+    rp.update({f"off-{r}": sound_rpm(v, r) for r in v["off"]})
+    rp["idle"] = float(v["idle"])
+    pairs = [(a, b, 1.0) for a, b in zip(on, on[1:])] + [(a, b, 1.0) for a, b in zip(off, off[1:])]
+    for k in off:
+        near = sorted(on, key=lambda x: abs(np.log(rp[x] / rp[k])))[:2]
+        for x in near:
+            pairs.append((k, x, 0.5 * np.exp(-(np.log(rp[x] / rp[k]) / 0.2) ** 2)))
+    return [p for p in pairs if p[0] in loops and p[1] in loops]
 
 
 def _upsampled(s, k=4):
@@ -544,7 +634,8 @@ VEHICLES = {
     # four-stroke single quad: a 40 s idle and a dozen free revs to about 4500 rpm. The game's engine revs to 8000,
     # so the sound runs from idle to sound_redline (atv.json soundRedline): every loop is made at sound_rpm(its rpm).
     "atv": dict(
-        revs_per_cycle=2, idle=1450, redline=8000, sound_redline=5500,
+        revs_per_cycle=2, idle=1450, redline=8000, sound_redline=5500, crossfade=0.25,   # = atv.json
+        align=False,   # rotating loops to line up their average harmonics did not reduce the beating (diagnostic pack 4)
         on=(1900, 2500, 3200, 4100, 5200, 6500, 7800), off=(1800, 2600, 3600, 5000, 7000),
         sources=[dict(file="bsb_0711.wav", trim=(1.3, 39.6), idle_only=True, match_idle_of=1),
                  dict(file="bsb_0712.wav", trim=(0.0, 32.3), max_rpm=5000)],
@@ -696,6 +787,17 @@ def build(name, out_dir=None, **override):
         print(f"  {sd['file']}: {len(s.ep)} cycles {n}, {100 * s.ok.mean():.0f}% consistent")
     loops, match, manifests = make_loops(v, srcs, rng)
     print(f"  idle: contiguous, wrap match r = {match:.2f}")
+    if v.get("align", True):
+        al = {k: x for k, x in loops.items() if k != "limiter"}   # the limiter bounces: it has no fixed phase
+        tau, before, after = align_layers(al, layer_pairs(v, al), fixed=f"on-{v['on'][-1]}")
+        for k, t in tau.items():
+            y, mm, rx = loops[k]
+            loops[k] = (np.roll(y, -int(round(t * len(y) / mm))), mm, rx)
+        manifests["_align"] = dict(shift=tau, before=before, after=after)
+        bad0 = sorted(before.items(), key=lambda x: x[1])[:3]
+        print("  phase alignment, worst strong-harmonic interference in a 50/50 crossfade (dB):",
+              f"median {np.median(list(before.values())):.1f} -> {np.median(list(after.values())):.1f};",
+              ", ".join(f"{a}/{b} {before[(a, b)]:.1f} -> {after[(a, b)]:.1f}" for (a, b), _ in bad0))
     top = gs.rms(loops[f"on-{v['on'][-1]}"][0])
     g = 0.2 / top
     lv = v.get("levels")
@@ -771,6 +873,7 @@ def replay(name, rec_file, t0, t1, out_prefix, mode="mix"):
             if r > b:
                 continue
             f = np.log(r / a) / np.log(b / a)
+            f = np.clip((f - 0.5) / v.get("crossfade", 1.0) + 0.5, 0, 1)
             w[i] += total * np.cos(f * np.pi / 2)
             w[i + 1] += total * np.sin(f * np.pi / 2)
             return

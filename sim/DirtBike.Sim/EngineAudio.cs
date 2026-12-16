@@ -33,6 +33,12 @@ namespace DirtBike.Sim
         /// SoundRpm(its rpm), so the files keep their game-rpm names and all layers fire together.
         /// </summary>
         public float SoundRedline = 0;
+        /// <summary>
+        /// The part of each rpm interval between two loops over which they crossfade (1: all of it). Two different
+        /// recordings playing together beat against each other (their harmonics drift in and out of phase), so a
+        /// recorded engine crossfades over a narrower stretch and plays one loop alone either side of it.
+        /// </summary>
+        public float Crossfade = 1;
 
         /// <summary>The rpm the engine sounds at for a game rpm (see <see cref="SoundRedline"/>).</summary>
         public float SoundRpm(float rpm) =>
@@ -75,6 +81,7 @@ namespace DirtBike.Sim
             if (!(IdleRpm > 0) || !(RedlineRpm > IdleRpm)) throw new ArgumentException("engine: idle must be > 0 and below redline");
             if (Stroke != 2 && Stroke != 4) throw new ArgumentException("engine: stroke must be 2 or 4");
             if (SoundRedline != 0 && !(SoundRedline > IdleRpm)) throw new ArgumentException("engine: soundRedline must be above idle");
+            if (!(Crossfade > 0) || Crossfade > 1) throw new ArgumentException("engine: crossfade must be in (0, 1]");
             if (OnRpm == null || OnRpm.Length == 0 || OffRpm == null || Gears == null || Gears.Length == 0)
                 throw new ArgumentException("engine: on, off and gears must be non-empty arrays");
             for (int i = 1; i < OnRpm.Length; i++) if (!(OnRpm[i] > OnRpm[i - 1])) throw new ArgumentException("engine: on rpm must ascend");
@@ -255,6 +262,7 @@ namespace DirtBike.Sim
                 float a = Spec.LayerRpm(i), b = Spec.LayerRpm(i + 1);
                 if (Rpm > b) continue;
                 float f = (float)(Math.Log(Rpm / a) / Math.Log(b / a));
+                f = Clamp((f - 0.5f) / Spec.Crossfade + 0.5f, 0, 1);
                 Weight[i] += total * (float)Math.Cos(f * Math.PI / 2);
                 Weight[i + 1] += total * (float)Math.Sin(f * Math.PI / 2);
                 return;

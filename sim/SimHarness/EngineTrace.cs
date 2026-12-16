@@ -65,6 +65,7 @@ namespace SimHarness
             s.Pops = (int)Num("pops", s.Pops);
             s.StartTime = Num("startTime", s.StartTime);
             s.SoundRedline = Num("soundRedline", s.SoundRedline);
+            s.Crossfade = Num("crossfade", s.Crossfade);
             s.Validate();
             return s;
         }

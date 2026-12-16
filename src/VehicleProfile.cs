@@ -93,6 +93,7 @@ namespace DirtBike
                 s.Pops = e["pops"].AsInt(s.Pops);
                 s.StartTime = e["startTime"].AsFloat(s.StartTime);
                 s.SoundRedline = e["soundRedline"].AsFloat(s.SoundRedline);
+                s.Crossfade = e["crossfade"].AsFloat(s.Crossfade);
                 s.Validate();
                 return s;
             }
