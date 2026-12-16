@@ -13,7 +13,7 @@ private node wires {
 
 public node atv450 {
     alias output __out: engine;
-    input rev_limit: 8100 * units.rpm;      // the renders on the dyno raise it: a single's crank speed swings within a cycle
+    input rev_limit: 10100 * units.rpm;
     input exhaust_ir: ir_lib.mild_exhaust_0;
 
     engine engine(

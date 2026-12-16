@@ -51,6 +51,7 @@ START_DEG = 30.0      # loops start this many crank degrees before cylinder 1 fi
 ENGINES = {
     # 250 cc two-stroke single: fires every revolution, expansion chamber, comes "on the pipe" around 8000 rpm
     "dirtbike": dict(
+        recorded=True, pops_like="atv",   # layers rendered by tools/esim_engine.py (now a four-stroke): thumper pops
         stroke=2, fires=(0.0,), idle=1750, redline=11800,
         on=(2400, 3100, 4000, 5200, 6800, 8800, 11000), off=(2400, 3500, 5000, 7200, 10000),
         blowdown=70, rise=0.20, rasp=0.25, rasp_hf=0.02, drive=2.2, asym=0.35, powerband=(0.5, 0.78),
@@ -77,6 +78,7 @@ ENGINES = {
     ),
     # big four-stroke parallel twin with a 270-degree crank (uneven 270/450 firing): loping, coarse roar on load
     "enduro": dict(
+        recorded=True,                    # layers rendered by tools/esim_engine.py
         stroke=4, fires=(0.0, 270.0), idle=1350, redline=9600,
         on=(2000, 2600, 3400, 4400, 5700, 7300, 9200), off=(1900, 2800, 4000, 5700, 8000),
         blowdown=105, rise=0.22, rasp=0.60, rasp_hf=0.07, drive=2.0, asym=0.45, powerband=(0.3, 0.6),
@@ -124,7 +126,7 @@ ENGINES = {
         bass_harm=0.8, bed=0.06,                       # cam chain and valve train clatter between the thumps
         # hard ignition cut against a heavy flywheel: slower, deeper bounce
         limiter=dict(bounce=0.12, cut=0.4, dip=0.05, spread=0.3, cut_amp=0.05),
-        recorded=True,                                 # layers from recordings: tools/sample_engine.py
+        recorded=True,                                 # layers rendered by tools/esim_engine.py
         seed=11,
     ),
 }
@@ -668,17 +670,24 @@ def render_pop(e, ref, irs, rng, variant):
     return highpass(y, 60, 2) * np.clip((dur - np.arange(n) / SR) / 0.1, 0, 1)
 
 
+SHIFT_PEAK = 0.2   # the gear change is a muted thunk under the engine, not a click (was 0.35)
+
+
 def render_shift(e, ref, rng):
-    """Gear change: the selector drum turning and the dogs engaging; each gearbox has its own weight."""
+    """Gear change: the selector drum turning and the dogs engaging, felt more than heard through the cases: a soft
+    3 ms strike (no click transient), the gearbox's low modes, a little damped grind, and nothing above ~2.5 kHz."""
     sh = e["shift"]
     n = int(0.3 * SR)
     k = np.zeros(n)
-    k[20] = 1.0
+    w = np.hanning(int(0.003 * SR))
+    k[20:20 + len(w)] += w / w.sum()
     if sh["second"] > 0:
-        k[20 + int(sh["second"] * SR)] = 0.6   # second dog engaging
-    y = modal(k, sh["modes"])
-    y += bandpass(rng.normal(0, 1, n), 1500, 7000) * np.exp(-np.arange(n) / (0.004 * SR)) * sh["noise"]
-    return y * ref * 15.0
+        a = 20 + int(sh["second"] * SR)
+        k[a:a + len(w)] += 0.5 * w / w.sum()   # second dog engaging
+    modes = [(f, d, g * (1.0 if f < 1000 else 0.4)) for f, d, g in sh["modes"]]
+    y = modal(k, modes)
+    y += bandpass(rng.normal(0, 1, n), 600, 2200) * np.exp(-np.arange(n) / (0.006 * SR)) * sh["noise"] * 0.3
+    return lowpass(y, 2500, 2) * ref * 15.0
 
 
 # ====================================================================== output
@@ -736,11 +745,15 @@ def build(name):
         d = os.path.join(OUT, name)
         top = 0.2
         z = render_shift(e, ref, rng)
-        write(os.path.join(d, "shift.ogg"), z * (0.35 / np.max(np.abs(z))))
+        write(os.path.join(d, "shift.ogg"), z * (SHIFT_PEAK / np.max(np.abs(z))))
+        pe = ENGINES[e.get("pops_like", name)]   # whose exhaust the afterfire goes through
+        if pe is not e:
+            irs = exhaust_irs(pe)
+            ref = ref_level(pe, irs, np.random.default_rng(pe["seed"]))
         for i in range(4):
-            z = render_pop(e, ref, irs, rng, i)
+            z = render_pop(pe, ref, irs, rng, i)
             write(os.path.join(d, f"pop{i + 1}.ogg"), z * (POP_KINDS[i % len(POP_KINDS)]["peak"] / np.max(np.abs(z))))
-        print(f"== {name}: recorded engine, wrote shift and pops only (top level {top})")
+        print(f"== {name}: recorded / rendered engine, wrote shift and pops only (top level {top})")
         return {}
     loops = {}
     for r in e["on"]:
@@ -772,7 +785,7 @@ def build(name):
                          seam=float(f"{seam:.1e}"), seconds=round(len(z) / SR, 3))
     for k, y in shots.items():
         if k == "shift":
-            z = y * (0.35 / np.max(np.abs(y)))
+            z = y * (SHIFT_PEAK / np.max(np.abs(y)))
         elif k.startswith("pop"):
             z = y * (POP_KINDS[(int(k[3:]) - 1) % len(POP_KINDS)]["peak"] / np.max(np.abs(y)))
         else:

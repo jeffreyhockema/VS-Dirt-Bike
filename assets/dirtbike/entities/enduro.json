@@ -37,10 +37,10 @@
 			},
 			wheelRadius: 0.4,
 			exhaust: { x: 25.7, y: 15.1, z: 4.4 },
-			// big four-stroke parallel twin, 270-degree crank
+			// big four-stroke parallel twin, 270-degree crank (tools/esim/engines/twin890.mr, rendered by tools/esim_engine.py)
 			engine: {
 				sounds: "dirtbike:sounds/engine/enduro/",
-				stroke: 4, idle: 1350, redline: 9600,
+				stroke: 4, idle: 1350, redline: 9600, crossfade: 0.3,
 				on: [2000, 2600, 3400, 4400, 5700, 7300, 9200],
 				off: [1900, 2800, 4000, 5700, 8000],
 				gears: [0.2, 0.32, 0.45, 0.6, 0.8, 1.06],

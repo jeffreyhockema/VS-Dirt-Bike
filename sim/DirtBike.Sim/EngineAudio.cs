@@ -178,7 +178,7 @@ namespace DirtBike.Sim
                 if (shiftTimer <= 0 && sinceShift > 0.3f)
                 {
                     float r = WheelRpm(Gear, v, top);
-                    float up = red * (0.6f + 0.33f * thr);
+                    float up = red * (0.6f + 0.37f * thr);   // flat out it revs to 97 % of the redline before the shift
                     if (thr > 0.6f && Gear < last && r > up) { Gear++; shiftTimer = Spec.ShiftTime; sinceShift = 0; ShiftedBy = 1; }
                     else if (Gear > 0 && r < red * 0.38f) { Gear--; sinceShift = 0; ShiftedBy = -1; }
                 }
@@ -192,15 +192,18 @@ namespace DirtBike.Sim
 
             bool shifting = shiftTimer > 0;
             if (shifting) shiftTimer -= dt;
-            float rate = free ? (target > Rpm ? 7f : 3.5f) : shifting ? 22f : 20f;
+            // a gear change slides the revs to the new gear over ~0.2 s (clutch and driveline take it up) instead of
+            // snapping them
+            float rate = free ? (target > Rpm ? 7f : 3.5f) : sinceShift < 0.4f ? 8f : 20f;
             Rpm += (target - Rpm) * Exp1(dt, rate);
             Rpm = Clamp(Rpm, idle * 0.85f, red);
             Phase = (Phase + Spec.SoundRpm(Rpm) / 60.0 / (Spec.Stroke / 2) * dt) % 1e6;
 
-            // load: throttle, plus a working engine on climbs; nothing while the gear changes
-            float loadTarget = shifting ? 0f : Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
+            // load: throttle, plus a working engine on climbs; it dips (not to nothing) while the gear changes
+            float loadTarget = Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
+            if (shifting) loadTarget *= 0.35f;
             if (free) loadTarget *= 0.65f;   // free-revving: wide open but nothing to push against
-            Load += (loadTarget - Load) * Exp1(dt, shifting ? 40f : 12f);
+            Load += (loadTarget - Load) * Exp1(dt, shifting ? 18f : sinceShift < 0.4f ? 8f : 12f);
             bool atLimiter = Rpm >= red * 0.985f && thr > 0.5f && target >= red;
             Limiter += ((atLimiter ? 1f : 0f) - Limiter) * Exp1(dt, 14f);
 

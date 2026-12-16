@@ -10,6 +10,7 @@ or closed (overrun), and the crank angle is known at every sample: every loop is
 starts at the same crank angle, which is what the game's phase alignment (EngineSound.AlignPhase) assumes.
 
     python tools/esim_engine.py --build atv               # writes assets/dirtbike/sounds/engine/atv/ layers + start/stop
+                                                           # (build atv first: dirtbike and enduro reuse its tone match)
     python tools/esim_engine.py --demo atv OUT.wav [IR..]  # a ride gesture per exhaust impulse response, to compare
     python tools/esim_engine.py --render atv SCHED OUT     # a raw render of a schedule (see tools/esim/esrender.cpp)
 
@@ -35,22 +36,51 @@ WORK = os.path.join(ESIM, ".work")
 OUT = os.path.join(HERE, "..", "assets", "dirtbike", "sounds", "engine")
 SR = 44100
 
+ENTITIES = os.path.join(HERE, "..", "assets", "dirtbike", "entities")
+
+# Per vehicle: the engine script and how the layers are made. idle, redline, stroke and the on / off layer rpm come
+# from the entity json's engine block (vehicle(name)), so the loops always match what the game asks for.
 VEHICLES = {
     "atv": dict(
-        script="atv450.mr", node="atv450", stroke=4,
-        idle=1450, redline=8000, rev_limit=8100,
-        on=[1900, 2500, 3200, 4100, 5200, 6500, 7800],
-        off=[1800, 2600, 3600, 5000, 7000],
+        script="atv450.mr", node="atv450",
         ir="minimal_muffling_02",          # exhaust impulse response (engine-sim sound library; picked by ear)
         idle_throttle=0.0,                 # idle: the dyno holds idle rpm with the throttle at its idle stop
         loop_s=2.0,                        # loop length (whole cycles)
         # loudness re the top on-load loop: on-load rises lo -> hi over the band (log rpm), overrun off_drop below
         # on-load at its rpm, idle and limiter fixed
         levels=dict(on=(-10.0, 0.0), off_drop=10.0, idle=-17.0, limiter=-1.0),
-        eq=dict(file="bsb_0712.wav", trim=(0.0, 32.3), max_rpm=5000, rpm=(2600, 4700), layers=(3200, 4100),
+        # tone match: the long-term spectrum of a real quad's on-load cycles (eq.rpm) on our on-load layers near
+        # eq.layers; the other vehicles reuse the curve this gives (same synthesizer, same exhaust response)
+        eq=dict(file="bsb_0712.wav", trim=(0.0, 32.3), max_rpm=5000, rpm=(2600, 4700), layers=(3500, 4700),
                 max_db=12.0),
     ),
+    "dirtbike": dict(
+        script="mx250.mr", node="mx250", ir="minimal_muffling_02", idle_throttle=0.0, loop_s=2.0,
+        levels=dict(on=(-10.0, 0.0), off_drop=10.0, idle=-17.0, limiter=-1.0),
+        eq="atv",
+    ),
+    "enduro": dict(
+        script="twin890.mr", node="twin890", ir="minimal_muffling_02", idle_throttle=0.0, loop_s=2.0,
+        levels=dict(on=(-10.0, 0.0), off_drop=10.0, idle=-16.0, limiter=-1.0),
+        eq="atv",
+    ),
 }
+
+
+def vehicle(name, **override):
+    """VEHICLES[name] plus the engine block of assets/dirtbike/entities/<name>.json (idle, redline, stroke, on, off)."""
+    import re
+    txt = open(os.path.join(ENTITIES, name + ".json"), encoding="utf-8").read()
+    blk = txt[txt.index("engine: {"):]
+    blk = blk[:blk.index("}")]
+    blk = re.sub(r"//[^\n]*", "", blk)
+    num = lambda k: float(re.search(k + r"\s*:\s*([0-9.]+)", blk).group(1))
+    arr = lambda k: [int(x) for x in re.search(k + r"\s*:\s*\[([^\]]*)\]", blk).group(1).split(",")]
+    v = dict(VEHICLES[name], name=name, idle=int(num("idle")), redline=int(num("redline")),
+             stroke=int(num("stroke")), on=arr("on"), off=arr("off"))
+    v["rev_limit"] = v["redline"] + 100
+    v.update(override)
+    return v
 
 
 # ====================================================================== rendering
@@ -81,7 +111,7 @@ def render(v, schedule, **args):
     os.makedirs(WORK, exist_ok=True)
     with open(os.path.join(ESIM, "engines", v["script"]), "rb") as f:
         src = f.read()
-    key = hashlib.sha1(src + json.dumps([schedule, args, v["rev_limit"], v["ir"], v["node"]]).encode()
+    key = hashlib.sha1(src + json.dumps([schedule, args, v["rev_limit"], v["ir"], v["node"], v["script"]]).encode()
                        + open(EXE, "rb").read(65536)).hexdigest()[:16]
     pre = os.path.join(WORK, key)
     if not os.path.exists(pre + ".wav"):
@@ -164,13 +194,17 @@ def loops(v, **args):
         rpm = v["idle"] if k == "idle" else float(k.split("-")[1])
         y, c = hold_loop(v, x, fr, rpm, v["loop_s"] * (1.5 if k == "idle" else 1.0))
         out[k] = (y, c, rpm)
-    # the limiter: free-revving into the rev limiter on full throttle; a stretch of bouncing, crossfaded round
-    x, fr = render(v, ["0.6 start 0.2", "0.6 2500 1.0 ramp", "4.0 free 1.0"], **args)
-    t0 = fr["t"][np.argmax(fr["rpm"] > v["redline"] - 150)] + 0.4
+    # the limiter: pulled up to just under the redline on the dyno at full throttle, then let go into the limiter;
+    # a stretch of bouncing, crossfaded round
+    x, fr = render(v, ["0.6 start 0.2", f"1.6 {v['redline'] - 300} 1.0 ramp", "0.3 free 1.0", "2.6 free 1.0"], **args)
+    t0 = 0.6 + 1.6 + 0.6
     s, L, F = int(t0 * SR), int(1.5 * SR), int(0.04 * SR)
     y = x[s:s + L].copy()
     fade = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
     y[:F] = y[:F] * fade + x[s + L:s + L + F] * (1 - fade)
+    lim = fr["rpm"][(fr["t"] > t0) & (fr["t"] < t0 + 1.5)]
+    if lim.max() < v["redline"] - 300:
+        raise RuntimeError(f"the engine does not reach its limiter ({lim.max():.0f} rpm)")
     out["limiter"] = (y, 1, float(v["redline"]))
     return out
 
@@ -197,6 +231,9 @@ def tone_match(v, lp):
     e = v.get("eq")
     if not e:
         return None
+    if isinstance(e, str):          # reuse the curve another vehicle's build found
+        rec = json.load(open(os.path.join(ESIM, f"{e}-build.json")))["tone_match"]
+        return np.array(rec["centres"]), np.array(rec["db"]), 0
     sys.path.insert(0, HERE)
     import sample_engine as se
     s = se.Source(os.path.join(se.REC, e["file"]), SR, v["stroke"] // 2, v["idle"], trim=e["trim"],
@@ -244,12 +281,12 @@ def _rms(x):
 def build(name, out_dir=None, **override):
     sys.path.insert(0, HERE)
     import gen_sounds as gs
-    v = dict(VEHICLES[name], **override)
+    v = vehicle(name, **override)
     lp = loops(v)
     tm = tone_match(v, lp)
     if tm:
         c, g, ncyc = tm
-        print(f"  tone match to {v['eq']['file']} ({ncyc} on-load cycles):",
+        print(f"  tone match ({v['eq'] if isinstance(v['eq'], str) else v['eq']['file']}, {ncyc} cycles):",
               " ".join(f"{cc:.0f}:{gg:+.0f}" for cc, gg in zip(c[::3], g[::3])))
         lp = {k: (eq_loop(y, c, g), cy, r) for k, (y, cy, r) in lp.items()}
     lv = v["levels"]
@@ -304,18 +341,20 @@ def build(name, out_dir=None, **override):
 
 # ====================================================================== demo
 
-DEMO = ["0.6 start 0.2", "1.0 free 0.0",                        # idle
-        "0.25 free 0.6", "1.0 free 0.0", "0.35 free 1.0", "1.3 free 0.0",   # two blips
-        "0.5 2200 1.0 ramp", "3.5 7800 1.0 ramp",                # full throttle pull under load, 2200 -> 7800
-        "2.5 2200 0.0 ramp", "1.0 2200 0.0", "1.2 free 0.0"]     # off-throttle run-down, then idle
+def demo_schedule(v):
+    lo, hi = int(v["idle"] * 1.5), int(v["redline"] * 0.97)
+    return ["0.6 start 0.2", "1.0 free 0.0",                                  # idle
+            "0.25 free 0.6", "1.0 free 0.0", "0.35 free 1.0", "1.3 free 0.0",   # two blips
+            f"0.5 {lo} 1.0 ramp", f"3.5 {hi} 1.0 ramp",                       # full-throttle pull under load
+            f"2.5 {lo} 0.0 ramp", f"1.0 {lo} 0.0", "1.2 free 0.0"]            # off-throttle run-down, then idle
 
 
 def demo(name, out_wav, irs=None):
-    """The same ride gesture (idle, two blips, a loaded full-throttle pull to 7800 rpm, an overrun run-down) once per
+    """The same ride gesture (idle, two blips, a loaded full-throttle pull to the redline, an overrun run-down) once per
     exhaust impulse response, 0.7 s apart, each loudness-normalised; prints the order."""
-    v = VEHICLES[name]
+    v = vehicle(name)
     irs = irs or [v["ir"]]
-    res = {ir: render(v, DEMO, ir=ir, rev_limit=v["redline"] + 1500) for ir in irs}
+    res = {ir: render(v, demo_schedule(v), ir=ir, rev_limit=v["redline"] + 1500) for ir in irs}
     parts = []
     for ir in irs:
         x = res[ir][0]
@@ -332,7 +371,7 @@ if __name__ == "__main__":
     elif a[:1] == ["--demo"]:
         demo(a[1], a[2], a[3:] or None)
     elif a[:1] == ["--render"]:
-        v = VEHICLES[a[1]]
+        v = vehicle(a[1])
         x, fr = render(v, [ln.strip() for ln in open(a[2]) if ln.strip() and not ln.startswith("#")])
         sf.write(a[3] + ".wav", (x / np.max(np.abs(x)) * 0.9).astype(np.float32), SR, subtype="PCM_16")
     else:

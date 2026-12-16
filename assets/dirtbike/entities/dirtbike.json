@@ -13,13 +13,14 @@
 	attributes: {
 		shouldSwivelFromMotion: false,
 		vehicle: {
-			// Engine sound: 250 cc two-stroke. Loops recorded at these rpm (tools/gen_sounds.py); gears = road speed
-			// at the redline in each gear, as a fraction of the boost top speed.
+			// Engine sound: 250 cc four-stroke motocross single. Loops rendered at these rpm (tools/esim_engine.py:
+			// Engine Simulator runs tools/esim/engines/mx250.mr on a dyno); gears = road speed at the redline in each
+			// gear, as a fraction of the boost top speed.
 			engine: {
 				sounds: "dirtbike:sounds/engine/dirtbike/",
-				stroke: 2, idle: 1750, redline: 11800,
-				on: [2400, 3100, 4000, 5200, 6800, 8800, 11000],
-				off: [2400, 3500, 5000, 7200, 10000],
+				stroke: 4, idle: 1900, redline: 12000, crossfade: 0.3,
+				on: [2500, 3300, 4400, 5800, 7600, 9800, 11800],
+				off: [2400, 3600, 5300, 7600, 10500],
 				gears: [0.22, 0.34, 0.47, 0.62, 0.80, 1.06],
 				shiftTime: 0.07, popRate: 0.25, pops: 4, startTime: 1.3
 			}

@@ -234,7 +234,7 @@ namespace SimHarness
                 eng.Update(dt, inp);
                 float t = (float)ride.T;
                 float fade = spec.StartFade(t);
-                if (eng.ShiftedBy != 0) events.Add((t, "shift", 1f, eng.ShiftedBy > 0 ? 0.8f : 0.5f));
+                if (eng.ShiftedBy != 0) events.Add((t, "shift", 1f, eng.ShiftedBy > 0 ? 0.45f : 0.3f));   // as EngineSound
                 if (eng.PopVariant >= 0) events.Add((t, "pop" + (eng.PopVariant + 1), eng.PopPitch, eng.PopVolume));
                 frames.Add(new Frame
                 {
