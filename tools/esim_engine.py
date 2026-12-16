@@ -41,7 +41,7 @@ VEHICLES = {
         idle=1450, redline=8000, rev_limit=8100,
         on=[1900, 2500, 3200, 4100, 5200, 6500, 7800],
         off=[1800, 2600, 3600, 5000, 7000],
-        ir="minimal_muffling_01",          # exhaust impulse response (engine-sim sound library)
+        ir="minimal_muffling_02",          # exhaust impulse response (engine-sim sound library; picked by ear)
         idle_throttle=0.0,                 # idle: the dyno holds idle rpm with the throttle at its idle stop
         loop_s=2.0,                        # loop length (whole cycles)
         # loudness re the top on-load loop: on-load rises lo -> hi over the band (log rpm), overrun off_drop below
