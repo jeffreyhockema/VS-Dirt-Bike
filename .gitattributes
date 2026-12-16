@@ -1,0 +1,2 @@
+tools/esim/patches/*.patch -text
+tools/esim/*.sh text eol=lf
