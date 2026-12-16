@@ -19,7 +19,8 @@ namespace DirtBike
     ///     wheelRadius: 0.4,                    // drawn tyre radius, blocks (wheel spin, lean pivot)
     ///     exhaust: { x: 22.8, y: 14.3, z: 4.4 },  // muffler tip in model pixels (exhaust puffs)
     ///     engine: { sounds: "dirtbike:sounds/engine/dirtbike/", idle: 1750, redline: 11800,
-    ///               on: [...], off: [...], gears: [...], shiftTime, popRate, pops, startTime, crossfade, xfadeOn, xfadeOff }   (see EngineSpec)
+    ///               on: [...], off: [...], gears: [...], shiftTime, popRate, pops, starts, startTime, crossfade, xfadeOn, xfadeOff,
+    ///               xfadeOnRatio, xfadeOffRatio, xfadeLoad, xfadeLoadRatio }   (see EngineSpec)
     /// }
     /// </code>
     /// Scaling (not replacing) the config values means a server that makes the dirt bike faster makes every vehicle
@@ -96,6 +97,11 @@ namespace DirtBike
                 s.Crossfade = e["crossfade"].AsFloat(s.Crossfade);
                 s.XfadeOn = e["xfadeOn"].AsArray<float>(s.XfadeOn);
                 s.XfadeOff = e["xfadeOff"].AsArray<float>(s.XfadeOff);
+                s.XfadeOnRatio = e["xfadeOnRatio"].AsArray<float>(s.XfadeOnRatio);
+                s.XfadeOffRatio = e["xfadeOffRatio"].AsArray<float>(s.XfadeOffRatio);
+                s.XfadeLoad = e["xfadeLoad"].AsArray<float>(s.XfadeLoad);
+                s.XfadeLoadRatio = e["xfadeLoadRatio"].AsArray<float>(s.XfadeLoadRatio);
+                s.Starts = e["starts"].AsInt(s.Starts);
                 s.Validate();
                 return s;
             }

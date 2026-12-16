@@ -68,6 +68,11 @@ namespace SimHarness
             s.Crossfade = Num("crossfade", s.Crossfade);
             s.XfadeOn = Arr("xfadeOn", s.XfadeOn);
             s.XfadeOff = Arr("xfadeOff", s.XfadeOff);
+            s.XfadeOnRatio = Arr("xfadeOnRatio", s.XfadeOnRatio);
+            s.XfadeOffRatio = Arr("xfadeOffRatio", s.XfadeOffRatio);
+            s.XfadeLoad = Arr("xfadeLoad", s.XfadeLoad);
+            s.XfadeLoadRatio = Arr("xfadeLoadRatio", s.XfadeLoadRatio);
+            s.Starts = (int)Num("starts", s.Starts);
             s.Validate();
             return s;
         }
@@ -116,10 +121,11 @@ namespace SimHarness
                 _ => Lap(),
             };
             var ride = new Ride(terrain, tuning, 0.5, 0.5, Scenarios.East);
-            var eng = new EngineAudio(spec, 3);
+            // each ride its own random stream (pops, start variant), as each vehicle in the game has (its entity id)
+            var eng = new EngineAudio(spec, scenario.Aggregate(3, (h, c) => unchecked(h * 31 + c)));
             eng.Reset();
             var frames = new List<Frame>();
-            var events = new List<(float, string, float, float)> { (0f, "start", 1f, 1f) };
+            var events = new List<(float, string, float, float)> { (0f, eng.PickStart(), 1f, 1f) };
             const int End = 99;
             int phase = 0, count = 0; double mark = 0, airT = 0; bool flew = false;
             float normal = tuning.MaxSpeed, boost = tuning.BoostMaxSpeed;
@@ -302,6 +308,7 @@ namespace SimHarness
             var bad = new List<string>();
             EngineSpec spec = Spec(vehicle);
             var names = Enumerable.Range(0, spec.LayerCount).Select(spec.LayerName).Concat(new[] { "start", "stop", "shift" })
+                                  .Concat(Enumerable.Range(2, Math.Max(0, spec.Starts - 1)).Select(i => "start" + i))
                                   .Concat(Enumerable.Range(1, spec.Pops).Select(i => "pop" + i));
             foreach (string nm in names)
                 if (!File.Exists(FilePath(spec, nm))) bad.Add("missing " + nm + ".ogg");
@@ -334,7 +341,7 @@ namespace SimHarness
                     if (f.W[i] > 0.3f && f.Rpm > spec.IdleRpm * 1.2f && i != f.W.Length - 1)
                         maxPitchDev = Math.Max(maxPitchDev, Math.Abs((float)Math.Log(f.P[i])));
             }
-            if (minPow < 0.9f || maxPow > 1.1f) bad.Add($"mix power {minPow:F2}..{maxPow:F2}");
+            if (minPow < 0.49f || maxPow > 2.01f) bad.Add($"mix power {minPow:F2}..{maxPow:F2}");
             if (maxRpm > spec.RedlineRpm + 1) bad.Add($"rpm {maxRpm:F0} above redline");
             if (maxPitchDev > Math.Log(1.4)) bad.Add($"pitch factor {Math.Exp(maxPitchDev):F2}");
             if (maxGear < spec.Gears.Length - 1) bad.Add($"top gear {maxGear + 1} of {spec.Gears.Length} never reached");
@@ -357,7 +364,7 @@ namespace SimHarness
             }
             Add("S1", "engine sound: files exist, gears, equal-power layer mix, small pitch factors", bad.Count == 0,
                 string.Join("; ", parts) + (bad.Count > 0 ? " | " + string.Join(", ", bad) : ""),
-                "all layer files, top gear reached, power 0.9..1.1, pitch within x1.4");
+                "all layer files, top gear reached, power 0.5..2 (equal power, within the 3 dB correlation corrections), pitch within x1.4");
         }
     }
 }

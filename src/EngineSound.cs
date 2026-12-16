@@ -54,7 +54,7 @@ namespace DirtBike
             sinceStart = 0;
             lastDist = double.NaN;
             lastSpeed = float.NaN;
-            OneShot("start", x, y, z, 1f, 40, volume * MasterGain);
+            OneShot(model.PickStart(), x, y, z, 1f, 40, volume * MasterGain);
         }
 
         /// <summary>The rider got off: the engine dies.</summary>
