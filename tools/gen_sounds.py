@@ -883,7 +883,7 @@ def preview(trace_path, out_path):
         rows = [list(map(float, ln.strip().split(","))) for ln in f if ln.strip() and not ln.startswith("#")]
     meta = json.loads(open(trace_path + ".json").read())
     vehicle = meta["vehicle"]
-    d = os.path.join(OUT, vehicle)
+    d = meta.get("loops_dir") or os.path.join(OUT, vehicle)
     data = np.array(rows)
     col = {h: i for i, h in enumerate(head)}
     t = data[:, col["t"]]

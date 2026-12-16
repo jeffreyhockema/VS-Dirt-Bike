@@ -39,8 +39,8 @@
 			engine: {
 				sounds: "dirtbike:sounds/engine/atv/",
 				// recorded engine (tools/sample_engine.py): a real quad's idle and revs, resynthesised per combustion.
-				// The quad was recorded up to about 4500 rpm, so the sound runs from idle to soundRedline.
-				stroke: 4, idle: 1450, redline: 8000, soundRedline: 4600,
+				// The quad was recorded up to about 4500 rpm; the sound runs from idle to soundRedline (top loops warped up).
+				stroke: 4, idle: 1450, redline: 8000, soundRedline: 5500,
 				on: [1900, 2500, 3200, 4100, 5200, 6500, 7800],
 				off: [1800, 2600, 3600, 5000, 7000],
 				gears: [0.26, 0.4, 0.56, 0.78, 1.06],

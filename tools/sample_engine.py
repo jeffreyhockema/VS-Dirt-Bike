@@ -207,36 +207,55 @@ class Source:
         self.idle = idle
         st = np.full(len(tc), "", dtype=object)
         st[(self.rpm < idle * 1.25) & (np.abs(self.slope) < 900)] = "idle"
-        st[self.slope > 1500] = "on"
         # overrun: falling revs, and not the first cycles after the throttle shut (the exhaust is still loud there)
         since = np.zeros(len(tc))
         for i in range(1, len(tc)):
             since[i] = since[i - 1] + (tc[i] - tc[i - 1]) if self.slope[i] < 0 else 0.0
         st[(self.slope < -900) & (since >= 0.12)] = "off"
+        # on-load: revs rising, or the top of a rev up to 0.12 s past its peak (the loudest, most open part of a
+        # blip: the throttle is shutting but the cylinder still fills)
+        st[(self.rpm > idle * 1.3) & (since < 0.12)] = "on"
         st[~self.ok] = ""
         self.state = st
 
-    def throttle(self, dt=1 / 60, up=2000.0, down=-1000.0, attack=0.03, release=0.15, smooth=0.2):
-        """Rpm and throttle (0-1) over time, for the replay. The rpm is the track smoothed over `smooth` s (the
-        tracker's cycle-to-cycle wobble is not the engine's). The throttle opens while the revs climb faster than `up`
-        rpm/s and shuts once they fall faster than `down`, held in between (so a steady idle stays shut); then
-        smoothed, fast up, slower down."""
+    def throttle(self, dt=1 / 60, up=2000.0, attack=0.03, release=0.08, peak_hold=0.12):
+        """Rpm and throttle (0-1) over time, for the replay, matching how the cycles are labelled. The rpm is the
+        track smoothed over 160 ms, or 50 ms while it changes faster than 3000 rpm/s (a quick rev keeps its peak).
+        The throttle opens when the revs climb faster than `up` rpm/s, go on to pass 1.25 x idle within 0.15 s and
+        the engine gets at least 4 dB louder than its idle within 0.2 s (a wobble of the track at idle does not),
+        and shuts `peak_hold` s after the revs start to fall, or near idle. Then
+        smoothed, fast up, a little slower down."""
         t, fs, _ = self.track
-        n = max(1, int(round(smooth / (t[1] - t[0]))))
-        fs = np.convolve(np.pad(fs, n, mode="edge"), np.ones(n) / n, mode="same")[n:-n]
-        rpm = np.interp(np.arange(0, len(self.y) / self.sr, dt), t, fs * self.k_rpm)
+        hop = t[1] - t[0]
+
+        def avg(x, sec):
+            n = max(1, int(round(sec / hop)))
+            return np.convolve(np.pad(x, n, mode="edge"), np.ones(n) / n, mode="same")[n:-n]
+        slow, fast = avg(fs, 0.16), avg(fs, 0.05)
+        quick = np.abs(np.gradient(slow * self.k_rpm, hop)) > 3000
+        f = np.where(avg(quick.astype(float), 0.1) > 0.5, fast, slow)
+        tt = np.arange(0, len(self.y) / self.sr, dt)
+        rpm = np.interp(tt, t, f * self.k_rpm)
         sl = np.gradient(rpm, dt)
+        ahead = int(round(0.15 / dt))
+        w = int(0.075 * self.sr)
+        lev = 10 * np.log10(np.convolve(self.y ** 2, np.ones(w) / w, mode="same") + 1e-12)
+        lev = np.interp(tt, np.arange(len(self.y)) / self.sr, lev)
+        quiet = lev[rpm < 1.15 * self.idle]
+        idle_db = np.median(quiet) if len(quiet) else np.percentile(lev, 20)
+        louder = int(round(0.2 / dt))
         thr = np.zeros(len(rpm))
-        state, x = 0.0, 0.0
+        state, x, falling = 0.0, 0.0, 0.0
         for k in range(len(rpm)):
-            if sl[k] > up:
+            falling = falling + dt if sl[k] < 0 else 0.0
+            if state == 0.0 and sl[k] > up and rpm[k:k + ahead + 1].max() > 1.25 * self.idle \
+                    and lev[k:k + louder + 1].max() > idle_db + 4:
                 state = 1.0
-            elif sl[k] < down:
+            elif state == 1.0 and (falling >= peak_hold or rpm[k] < 1.15 * self.idle):
                 state = 0.0
-            tau = attack if state > x else release
-            x += (state - x) * (1 - np.exp(-dt / tau))
+            x += (state - x) * (1 - np.exp(-dt / (attack if state > x else release)))
             thr[k] = x
-        return np.arange(len(rpm)) * dt, rpm, thr
+        return tt, rpm, thr
 
     def grain(self, i, half):
         """Cycle i's combustion under a Hann window two cycles long centred on it (the pitch-synchronous grain:
@@ -382,6 +401,129 @@ def contiguous_loop(src, t0, seconds, rpm, revs_per_cycle=2, sr=44100):
     return out, cycles, 60.0 * revs_per_cycle * sr * cycles / n, best
 
 
+def source_runs(sources, state, rpm, need=24, max_block=12, wins=(0.12, 0.2, 0.3, 0.45, 0.7)):
+    """Runs of consecutive usable recorded cycles of `state` near `rpm` (each at most max_block long), widening the
+    rpm window until there are `need` cycles. Cycles much louder or quieter than the rest are dropped first."""
+    c = []
+    for win in wins:
+        c = [(si, int(i)) for si, s in enumerate(sources) for i in np.nonzero((s.state == state) & s.ok)[0]
+             if abs(np.log(s.rpm[i] / rpm)) < win]
+        if len(c) >= need:
+            break
+    if not c:
+        raise ValueError(f"no '{state}' cycles in the recordings")
+    lv = np.array([sources[si].level[i] for si, i in c])
+    keep = np.abs(np.log(lv / np.median(lv))) < np.log(1.6)
+    if keep.sum() >= 4:
+        c = [x for x, k in zip(c, keep) if k]
+    cs = set(c)
+    runs, seen = [], set()
+    for si, i in sorted(c):
+        if (si, i) in seen:
+            continue
+        r = [(si, i)]
+        seen.add((si, i))
+        while (si, r[-1][1] + 1) in cs and len(r) < max_block:
+            r.append((si, r[-1][1] + 1))
+            seen.add(r[-1])
+        runs.append(r)
+    return runs, win
+
+
+def pick_runs(sources, runs, win, rpm, m, rng):
+    """Runs, picked at random until they hold m cycles (the last one cut to fit), never the same run twice in a
+    row. Likelier: longer runs, nearer the target rpm, and with less rpm change along them."""
+    wt = []
+    for r in runs:
+        rp = np.array([sources[si].rpm[i] for si, i in r])
+        d = np.mean(np.abs(np.log(rp / rpm)))
+        spread = abs(np.log(rp[-1] / rp[0]))
+        wt.append(len(r) * np.exp(-(d / max(win, 0.1)) ** 2) * np.exp(-(spread / 0.12) ** 2))
+    wt = np.array(wt) / np.sum(wt)
+    seq, n, last = [], 0, -1
+    while n < m:
+        j = int(rng.choice(len(runs), p=wt))
+        if len(runs) > 1 and j == last:
+            continue
+        last = j
+        r = runs[j][: m - n]
+        seq.append(r)
+        n += len(r)
+    return seq
+
+
+def _upsampled(s, k=4):
+    if getattr(s, "_up", None) is None:
+        s._up = signal.resample_poly(s.y, k, 1)
+    return s._up
+
+
+def warp_render(sources, seq, rpm, revs_per_cycle=2, sr=44100, cut=None, rfac=None, fade=0.5):
+    """A seamless loop from runs of recorded waveform: each run is kept whole and time-warped as one piece, so that
+    its combustions land on the target spacing (piecewise-linear through its combustion times: within a run the
+    exhaust's ringing carries on from one cycle into the next as recorded). Consecutive runs crossfade over `fade`
+    of a cycle in the quiet before a combustion. Returns the loop, its cycles, its exact rpm and a manifest."""
+    m = sum(len(r) for r in seq)
+    Pt = 60.0 * revs_per_cycle * sr / rpm
+    per = np.full(m, Pt) if rfac is None else Pt / np.asarray(rfac[:m])
+    N = int(round(per.sum()))
+    per = per * N / per.sum()
+    starts = np.concatenate([[0.0], np.cumsum(per)])          # m + 1 combustion times in the output (last = N)
+    out = np.zeros(N)
+    wsum = np.zeros(N)
+    lv, rp, manifest = [], [], []
+    k0 = 0
+    for ri, r in enumerate(seq):
+        n = len(r)
+        s = sources[r[0][0]]
+        idx = [i for _, i in r]
+        se_ = np.array([s.ep[i] for i in idx] + [s.ep[idx[-1]] + s.P[idx[-1]]], dtype=float)
+        oe = starts[k0:k0 + n + 1]
+        # knots extended by one cycle each side (linear extrapolation)
+        ok_ = np.concatenate([[oe[0] - Pt], oe, [oe[-1] + Pt]])
+        sk = np.concatenate([[se_[0] - (se_[1] - se_[0]) * Pt / max(oe[1] - oe[0], 1)], se_,
+                             [se_[-1] + (se_[-1] - se_[-2]) * Pt / max(oe[-1] - oe[-2], 1)]])
+        w = fade * Pt
+        a = oe[0] - 0.5 * Pt - w / 2
+        b = oe[-1] - 0.5 * Pt + w / 2
+        x = np.arange(int(np.floor(a)), int(np.ceil(b)) + 1, dtype=float)
+        pos = np.interp(x, ok_, sk)
+        up = _upsampled(s)
+        val = np.interp(pos * 4, np.arange(len(up)), up, left=0.0, right=0.0)
+        g = np.ones(len(x))
+        ra = np.clip((x - a) / w, 0, 1)
+        rb = np.clip((b - x) / w, 0, 1)
+        g *= np.sin(np.pi / 2 * ra) ** 2 * np.sin(np.pi / 2 * rb) ** 2
+        ii = x.astype(int) % N
+        np.add.at(out, ii, val * g)
+        np.add.at(wsum, ii, g)
+        lv += [s.level[i] for i in idx]
+        rp += [s.rpm[i] for i in idx]
+        manifest.append(dict(run=ri, source=os.path.basename(s.path), cycles=f"{idx[0]}-{idx[-1]}", n=n,
+                             src_t0=se_[0] / sr, src_t1=se_[-1] / sr,
+                             src_rpm0=s.rpm[idx[0]], src_rpm1=s.rpm[idx[-1]],
+                             out_t0=(oe[0] % N) / sr, out_t1=(oe[-1] % N) / sr,
+                             join_at=((oe[0] - 0.5 * Pt) % N) / sr,
+                             stretch=(oe[-1] - oe[0]) / (se_[-1] - se_[0])))
+        k0 += n
+    out /= np.maximum(wsum, 1e-3)
+    if cut is not None:
+        gk = np.where(np.asarray(cut[:m]), 0.08, 1.0)
+        tt = np.arange(N)
+        out *= np.interp(tt, np.concatenate([starts[:m] - N, starts[:m], starts[:m] + N]), np.tile(gk, 3))
+    target = np.median(lv) * np.sqrt(rpm / np.median(rp))
+    out *= target / (np.sqrt(np.mean(out ** 2)) + 1e-12)
+    return out, m, 60.0 * revs_per_cycle * sr / (N / m), manifest
+
+
+def warp_loop(sources, state, rpm, seconds, rng, revs_per_cycle=2, sr=44100, cut=None, rfac=None, need=24):
+    Pt = 60.0 * revs_per_cycle * sr / rpm
+    m = len(cut) if cut is not None else max(4, int(round(seconds * sr / Pt)))
+    runs, win = source_runs(sources, state, rpm, need)
+    seq = pick_runs(sources, runs, win, rpm, m, rng)
+    return warp_render(sources, seq, rpm, revs_per_cycle, sr, cut, rfac), seq
+
+
 # ====================================================================== vehicles
 
 import os  # noqa: E402
@@ -402,7 +544,7 @@ VEHICLES = {
     # four-stroke single quad: a 40 s idle and a dozen free revs to about 4500 rpm. The game's engine revs to 8000,
     # so the sound runs from idle to sound_redline (atv.json soundRedline): every loop is made at sound_rpm(its rpm).
     "atv": dict(
-        revs_per_cycle=2, idle=1450, redline=8000, sound_redline=4600,
+        revs_per_cycle=2, idle=1450, redline=8000, sound_redline=5500,
         on=(1900, 2500, 3200, 4100, 5200, 6500, 7800), off=(1800, 2600, 3600, 5000, 7000),
         sources=[dict(file="bsb_0711.wav", trim=(1.3, 39.6), idle_only=True, match_idle_of=1),
                  dict(file="bsb_0712.wav", trim=(0.0, 32.3), max_rpm=5000)],
@@ -476,8 +618,13 @@ def _cut(path, at, length, sr_out=44100):
     return signal.resample_poly(y, sr_out // g, sr // g) if sr != sr_out else y
 
 
+def _veh(name):
+    """A vehicle's settings: its name in VEHICLES, or the settings themselves (for variants)."""
+    return VEHICLES[name] if isinstance(name, str) else name
+
+
 def load_sources(name):
-    v = VEHICLES[name]
+    v = _veh(name)
     srcs = []
     for sd in v["sources"]:
         s = Source(os.path.join(REC, sd["file"]), revs_per_cycle=v["revs_per_cycle"], idle_rpm=v["idle"],
@@ -497,36 +644,57 @@ def load_sources(name):
     return srcs
 
 
-def make_loops(name, srcs, rng, method="blocks"):
+def make_loops(name, srcs, rng, method="warp"):
+    """All the loops of a vehicle. method: warp (whole runs of recorded waveform, time-warped), blocks (runs of
+    single-cycle grains) or random (single cycles in random order). An on-load loop below the recorded on-load
+    cycles (fewer than 12 within 20 %, below their median rpm) is made from the idle recording instead, warped up
+    to its rpm; one above them is warped up from the highest."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gen_sounds as gs
-    v = VEHICLES[name]
+    v = _veh(name)
     rpc = v["revs_per_cycle"]
-    loops = {}
+    loops, manifests = {}, {}
+
+    def one(key, state, r, seconds, cut=None, rfac=None):
+        if method == "warp":
+            (y, mm, rx, man), _ = warp_loop(srcs, state, r, seconds, rng, rpc, cut=cut, rfac=rfac)
+            manifests[key] = man
+            loops[key] = (y, mm, rx)
+        else:
+            loops[key] = cycle_loop(srcs, state, r, seconds, rng, rpc, method=method, cut=cut, rfac=rfac)
+
     for r in v["on"]:
-        loops[f"on-{r}"] = cycle_loop(srcs, "on", sound_rpm(v, r), gs.ON_SECONDS, rng, rpc, method=method)
+        sr_ = sound_rpm(v, r)
+        n_on = sum(int(np.sum((s.state == "on") & s.ok & (np.abs(np.log(np.maximum(s.rpm, 1) / sr_)) < 0.2))) for s in srcs)
+        on_med = np.median(np.concatenate([s.rpm[(s.state == "on") & s.ok] for s in srcs]))
+        low = n_on < 12 and sr_ < on_med
+        one(f"on-{r}", "idle" if low else "on", sr_, gs.ON_SECONDS)
+        if low:
+            print(f"  on-{r}: only {n_on} on-load cycles near {sr_:.0f} rpm, made from the idle")
     for r in v["off"]:
-        loops[f"off-{r}"] = cycle_loop(srcs, "off", sound_rpm(v, r), gs.LONG_SECONDS, rng, rpc, method=method)
+        one(f"off-{r}", "off", sound_rpm(v, r), gs.LONG_SECONDS)
     il = v["idle_loop"]
     y, mm, rx, match = contiguous_loop(srcs[il["source"]], il["at"], il["seconds"], v["idle"], rpc)
     loops["idle"] = (y, mm, rx)
     top = sound_rpm(v, v["redline"])
     cps = top / 60.0 / rpc
     cut, rfac = limiter_pattern(int(round(gs.LONG_SECONDS * cps)), rng, cps, v["limiter"])
-    loops["limiter"] = cycle_loop(srcs, "on", top, gs.LONG_SECONDS, rng, rpc, method=method, cut=cut, rfac=rfac)
-    return loops, match
+    one("limiter", "on", top, gs.LONG_SECONDS, cut=cut, rfac=rfac)
+    return loops, match, manifests
 
 
-def build(name):
+def build(name, out_dir=None, **override):
+    """Writes the vehicle's recorded layers and start / stop into its sound folder (or out_dir); override changes
+    settings for a variant (e.g. sound_redline=5500)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gen_sounds as gs
-    v = VEHICLES[name]
+    v = dict(VEHICLES[name], **override)
     rng = np.random.default_rng(v["seed"])
-    srcs = load_sources(name)
+    srcs = load_sources(v)
     for sd, s in zip(v["sources"], srcs):
         n = {k: int(np.sum(s.state == k)) for k in ("idle", "on", "off")}
         print(f"  {sd['file']}: {len(s.ep)} cycles {n}, {100 * s.ok.mean():.0f}% consistent")
-    loops, match = make_loops(name, srcs, rng)
+    loops, match, manifests = make_loops(v, srcs, rng)
     print(f"  idle: contiguous, wrap match r = {match:.2f}")
     top = gs.rms(loops[f"on-{v['on'][-1]}"][0])
     g = 0.2 / top
@@ -544,7 +712,7 @@ def build(name):
             r = v["redline"] if k == "limiter" else float(k.split("-")[1])
             want = on_db(r) - (lv["off_drop"] if k.startswith("off-") else 0.0)
             loops[k] = (y * (top / gs.rms(y)) * 10 ** (want / 20), mm, rx)
-    d = os.path.join(OUT, name)
+    d = out_dir or os.path.join(OUT, name)
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):   # the layers and start / stop; shift and pops (synthesised) stay
         if f.endswith(".ogg") and (f.startswith(("on-", "off-")) or f in ("idle.ogg", "limiter.ogg", "start.ogg", "stop.ogg")):
@@ -564,6 +732,7 @@ def build(name):
     y = y * np.clip(np.arange(len(y)) / (0.03 * 44100), 0, 1)
     gs.write(os.path.join(d, "stop.ogg"), gs.softlimit(y))
     print(f"  start / stop from {st['file']}; gain {g:.2f}")
+    return manifests
 
 
 def replay(name, rec_file, t0, t1, out_prefix, mode="mix"):
