@@ -1,5 +1,7 @@
 // Headless Engine Simulator renderer (built against ange-yaghi/engine-sim, MIT).
-// Usage: esrender <main.mr> <schedule.txt> <out_prefix> [sim_frequency]
+// Usage: esrender <main.mr> <schedule.txt> <out_prefix> [sim_frequency] [--cycle-var EFF SPEED]
+//   --cycle-var: cycle-to-cycle combustion variation, the relative std. deviation of each combustion's burning
+//   efficiency and flame speed (engine-sim's own burning_efficiency_randomness fades out at high turbulence).
 // Schedule lines: <seconds> <hold_rpm|free> <throttle 0..1> [ramp]
 //   hold_rpm: dyno holds crank at that speed (ramped linearly from the previous
 //   value when "ramp" is given); "free" releases the dyno; "kill" releases it with the
@@ -58,10 +60,18 @@ static void writeWavF32(const std::string &path, const std::vector<float> &x, in
     f.write("data", 4); f.write((char *)&dataBytes, 4); f.write((const char *)x.data(), dataBytes);
 }
 
+extern double es_cycle_efficiency_var, es_cycle_speed_var;   // combustion_chamber.cpp (patch)
+
 struct Seg { double dur; bool free; bool start; bool kill; double rpm; double thr; bool ramp; };
 
 int main(int argc, char **argv) {
-    if (argc < 4) { std::cerr << "usage: esrender main.mr schedule.txt out_prefix [sim_freq]\n"; return 2; }
+    if (argc < 4) { std::cerr << "usage: esrender main.mr schedule.txt out_prefix [sim_freq] [--cycle-var EFF SPEED]\n"; return 2; }
+    double simFreq = 0;
+    for (int i = 4; i < argc; ++i) {
+        if (std::string(argv[i]) == "--cycle-var" && i + 2 < argc) {
+            es_cycle_efficiency_var = std::stod(argv[i + 1]); es_cycle_speed_var = std::stod(argv[i + 2]); i += 2;
+        } else simFreq = std::stod(argv[i]);
+    }
     std::vector<Seg> segs;
     {
         std::ifstream s(argv[2]); std::string line;
@@ -82,7 +92,7 @@ int main(int argc, char **argv) {
     if (!engine || !vehicle || !transmission) { std::cerr << "script produced no engine/vehicle/transmission\n"; return 1; }
 
     Simulator *sim = engine->createSimulator(vehicle, transmission);
-    const double freq = argc > 4 ? std::stod(argv[4]) : engine->getSimulationFrequency();
+    const double freq = simFreq > 0 ? simFreq : engine->getSimulationFrequency();
     sim->setSimulationFrequency(freq);
     Synthesizer &synth = sim->synthesizer();
     Synthesizer::AudioParameters ap = synth.getAudioParameters();

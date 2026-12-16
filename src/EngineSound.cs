@@ -151,7 +151,7 @@ namespace DirtBike
 
             if (model.ShiftedBy != 0)
                 OneShot("shift", pose.X, pose.BaseY, pose.Z, 0.95f + 0.1f * (float)capi.World.Rand.NextDouble(), 20,
-                        f.Volume * MasterGain * (model.ShiftedBy > 0 ? 0.45f : 0.3f));   // a muted thunk under the engine
+                        f.Volume * MasterGain * (model.ShiftedBy > 0 ? 0.35f : 0.22f));   // a muted thunk under the engine: the revs falling carry the shift
             if (model.PopVariant >= 0)
                 OneShot("pop" + (model.PopVariant + 1), pose.X, pose.BaseY, pose.Z, model.PopPitch * doppler, 48,
                         f.Volume * MasterGain * model.PopVolume);

@@ -18,6 +18,39 @@ index ffbf4a2..0305f1e 100644
  };
  
  #endif /* ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H */
+diff --git a/src/combustion_chamber.cpp b/src/combustion_chamber.cpp
+index d01d56c..98a5d7a 100644
+--- a/src/combustion_chamber.cpp
++++ b/src/combustion_chamber.cpp
+@@ -10,6 +10,12 @@
+ #include "../include/engine.h"
+ 
+ #include <cmath>
++#include <random>
++
++// esrender: cycle-to-cycle combustion variation (std. deviations, relative), 0 = off. Each combustion's
++// burning efficiency and flame speed get an independent Gaussian factor (fixed seed: renders are repeatable).
++double es_cycle_efficiency_var = 0.0;
++double es_cycle_speed_var = 0.0;
+ 
+ CombustionChamber::CombustionChamber() {
+     m_crankcasePressure = 0.0;
+@@ -220,6 +226,15 @@ void CombustionChamber::ignite() {
+             m_system.pressure(),
+             calculateFiringPressure(),
+             units::pressure(160, units::psi));
++
++        if (es_cycle_efficiency_var > 0 || es_cycle_speed_var > 0) {
++            static std::mt19937 gen(20261216);
++            std::normal_distribution<double> nd(0.0, 1.0);
++            const double e = 1.0 + es_cycle_efficiency_var * nd(gen);
++            m_flameEvent.efficiency *= (e < 0.5) ? 0.5 : (e > 1.15 ? 1.15 : e);
++            if (m_flameEvent.efficiency > 1.0) m_flameEvent.efficiency = 1.0;
++            m_flameEvent.flameSpeed *= std::exp(es_cycle_speed_var * nd(gen));
++        }
+     }
+ }
+ 
 diff --git a/src/synthesizer.cpp b/src/synthesizer.cpp
 index 8cf6d74..68e1343 100644
 --- a/src/synthesizer.cpp

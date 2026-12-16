@@ -44,7 +44,7 @@
 				on: [1900, 2600, 3500, 4700, 6200, 8000, 9800],
 				off: [1800, 2800, 4200, 6200, 9000],
 				gears: [0.26, 0.4, 0.56, 0.78, 1.06],
-				shiftTime: 0.09, popRate: 1.0, pops: 4, startTime: 1.75
+				shiftTime: 0.09, popRate: 1.0, pops: 4, startTime: 1.8
 			}
 		}
 	},

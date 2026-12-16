@@ -2,7 +2,7 @@
 	"type": "code",
 	"modid": "dirtbike",
 	"name": "Dirt Bike",
-	"version": "0.303.0-pre.10",
+	"version": "0.303.0-pre.11",
 	"description": "Rideable off-road vehicles (dirt bike, enduro, sport ATV) for fast, forgiving long-distance travel. Real suspension and traction: blocky hills ride like dirt mounds, sand, snow, ice and mud each feel different, crests launch you, water can be skimmed, and crashes are shrugged off.",
 	"side": "Universal",
 	"requiredOnClient": true,

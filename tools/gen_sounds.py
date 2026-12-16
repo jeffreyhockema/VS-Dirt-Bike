@@ -51,7 +51,7 @@ START_DEG = 30.0      # loops start this many crank degrees before cylinder 1 fi
 ENGINES = {
     # 250 cc two-stroke single: fires every revolution, expansion chamber, comes "on the pipe" around 8000 rpm
     "dirtbike": dict(
-        recorded=True, pops_like="atv",   # layers rendered by tools/esim_engine.py (now a four-stroke): thumper pops
+        recorded=True,                    # layers and pops rendered by tools/esim_engine.py (now a four-stroke)
         stroke=2, fires=(0.0,), idle=1750, redline=11800,
         on=(2400, 3100, 4000, 5200, 6800, 8800, 11000), off=(2400, 3500, 5000, 7200, 10000),
         blowdown=70, rise=0.20, rasp=0.25, rasp_hf=0.02, drive=2.2, asym=0.35, powerband=(0.5, 0.78),
@@ -741,19 +741,12 @@ def build(name):
     irs = exhaust_irs(e)
     ref = ref_level(e, irs, rng)
     if e.get("recorded"):
-        # its loops, start and stop come from recordings (tools/sample_engine.py); only shift and pops are made here
+        # its loops, start, stop and pops come from tools/esim_engine.py (Engine Simulator; the pops go through the
+        # same exhaust response as the engine); only the gear change is made here
         d = os.path.join(OUT, name)
-        top = 0.2
         z = render_shift(e, ref, rng)
         write(os.path.join(d, "shift.ogg"), z * (SHIFT_PEAK / np.max(np.abs(z))))
-        pe = ENGINES[e.get("pops_like", name)]   # whose exhaust the afterfire goes through
-        if pe is not e:
-            irs = exhaust_irs(pe)
-            ref = ref_level(pe, irs, np.random.default_rng(pe["seed"]))
-        for i in range(4):
-            z = render_pop(pe, ref, irs, rng, i)
-            write(os.path.join(d, f"pop{i + 1}.ogg"), z * (POP_KINDS[i % len(POP_KINDS)]["peak"] / np.max(np.abs(z))))
-        print(f"== {name}: recorded / rendered engine, wrote shift and pops only (top level {top})")
+        print(f"== {name}: rendered engine, wrote the gear change only")
         return {}
     loops = {}
     for r in e["on"]:

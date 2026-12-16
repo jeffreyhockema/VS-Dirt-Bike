@@ -201,9 +201,11 @@ namespace DirtBike.Sim
 
             // load: throttle, plus a working engine on climbs; it dips (not to nothing) while the gear changes
             float loadTarget = Clamp(thr + 0.25f * inp.EngineLoad * thr, 0, 1);
-            if (shifting) loadTarget *= 0.35f;
+            if (shifting) loadTarget *= 0.45f;
             if (free) loadTarget *= 0.65f;   // free-revving: wide open but nothing to push against
-            Load += (loadTarget - Load) * Exp1(dt, shifting ? 18f : sinceShift < 0.4f ? 8f : 12f);
+            // the exhaust answers the throttle opening in ~80 ms but dies away over ~200 ms when it shuts (the pipe
+            // stays full and hot for a moment)
+            Load += (loadTarget - Load) * Exp1(dt, shifting ? 18f : sinceShift < 0.4f ? 8f : loadTarget > Load ? 12f : 5f);
             bool atLimiter = Rpm >= red * 0.985f && thr > 0.5f && target >= red;
             Limiter += ((atLimiter ? 1f : 0f) - Limiter) * Exp1(dt, 14f);
 
@@ -223,13 +225,15 @@ namespace DirtBike.Sim
                 if (thr > 0.85f) hadLoad = Math.Min(1f, hadLoad + dt * 1.6f);
                 else if (thr < 0.6f) hadLoad = Math.Max(0f, hadLoad - dt * 0.8f);
                 overrunTime = 0;
-                p = ShiftedBy > 0 ? Spec.PopRate * 0.25f : 0f;   // the odd crack on a power-cut upshift
+                p = 0f;   // no pops on gear changes: only the overrun sets them off
             }
             else
             {
                 overrunTime += dt;   // throttle shut
                 if (overrunTime > 2.2f) hadLoad = 0;
-                p = hi <= 0 || hadLoad <= 0.2f ? 0f : Spec.PopRate * 10f * hi * (1f - overrunTime / 2.2f) * hadLoad * dt;
+                // the first ~80 ms after shutting the throttle the pipe still has burning exhaust in it: no afterfire yet
+                p = hi <= 0 || hadLoad <= 0.2f || overrunTime < 0.08f ? 0f
+                    : Spec.PopRate * 10f * hi * (1f - overrunTime / 2.2f) * hadLoad * dt;
             }
             if (p > 0 && rng.NextDouble() < p)
             {
