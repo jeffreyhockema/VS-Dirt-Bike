@@ -15,6 +15,10 @@
       <HintPath>$(VintageStory)\VintagestoryAPI.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(VintageStory)\Lib\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="VSSurvivalMod">
       <HintPath>$(VintageStory)\Mods\VSSurvivalMod.dll</HintPath>
       <Private>false</Private>

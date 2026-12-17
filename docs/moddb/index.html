@@ -4,281 +4,224 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dirt Bike ModDB Page</title>
-<meta name="claude:search" content="A ready-to-paste listing kit for the Dirt Bike mod on the Vintage Story ModDB: in-game screenshots of the dirt bike, enduro and sport ATV with captions, the summary line, and the full description with copy buttons. Dark plum header over a gallery of sunny blocky meadows; a mod release page or store listing draft.">
-<link rel="artifact-thumbnail" href="screenshots/05-lineup.jpg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<link rel="artifact-thumbnail" href="img/hero.jpg">
 <style>
-:root{color-scheme:light dark;
-  --bg:light-dark(#fbf7f1,#1d1622);--ink:light-dark(#2a1d1a,#f3ebe2);--mute:light-dark(#6d5a52,#b9a9a0);
-  --hero:light-dark(#3a2747,#140e19);--heroink:#fff4de;--line:light-dark(#e6d9cb,#3a2e40);
-  --card:light-dark(#fff,#261d2c);--dirt:light-dark(#8b5c34,#c98d58);--grass:light-dark(#4f8a32,#86c460)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
-pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:20px}
-.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;text-wrap:balance;margin:0}
-.hero{background:var(--hero);color:var(--heroink)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:center}
-.hero figure{margin:0}
-.hero figure img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;display:block;box-shadow:0 18px 40px rgba(0,0,0,.45)}
-.hero figcaption{font-size:14px;color:#cdb7a6;margin-top:8px}
-.hero h1{font-size:clamp(34px,4.4vw,52px)}
-.hero p{margin:.7em 0 0;color:#e9d9c8;max-width:52ch}
-.sum{background:rgba(255,255,255,.08);border-radius:10px;padding:12px 14px;margin-top:18px;font-size:15.5px}
-.sum b{display:block;font-weight:600;font-size:13px;color:#cdb7a6;margin-bottom:2px}
-.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-button{font:600 16px Barlow,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;background:#fff4de;color:#2a1d1a}
-button.alt{background:transparent;color:#fff4de;box-shadow:inset 0 0 0 2px #fff4de66}
-button.sm{min-height:36px;padding:0 12px;font-size:14px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
-button:focus-visible{outline:3px solid var(--grass);outline-offset:2px}
-.status{font-size:14px;color:#cdb7a6;min-height:1.4em;margin-top:8px}
-.nav{display:flex;gap:18px;flex-wrap:wrap;font-weight:600;font-size:15px;margin-top:22px}
-.nav a{color:#fff4de;text-underline-offset:4px}
-h2.sec{font-size:clamp(28px,3.2vw,38px);margin-bottom:6px}
-.note{font-size:14.5px;color:var(--mute);margin:0 0 16px;max-width:75ch}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
-.shot{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-.shot img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;cursor:zoom-in}
-.shot div{padding:10px 14px 14px;display:grid;gap:4px}
-.shot b{font-size:16px}
-.shot span{font-size:14.5px;color:var(--mute)}
-.shot .file{font-size:13px;color:var(--mute);font-family:Consolas,monospace}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:clamp(24px,4vw,56px);align-items:start}
-article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,36px)}
-article h2{font-size:34px;margin:0 0 .3em}
-article h3{font-size:25px;margin:1.4em 0 .35em;color:var(--dirt)}
-article p{margin:.6em 0;max-width:70ch}
-article ul{padding-left:1.2em;margin:.5em 0}
-article li{margin:.3em 0;max-width:70ch}
-table{border-collapse:collapse;width:100%;font-size:15.5px;margin:.6em 0}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--mute)}
-pre{font:15px/1.35 Consolas,monospace;background:light-dark(#f3ebe1,#1b1420);padding:10px 14px;border-radius:8px}
-aside{position:sticky;top:20px;display:grid;gap:16px}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-.panel h3{font-size:22px;margin-bottom:8px}
-.panel dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:15px}
-.panel dt{color:var(--mute)}.panel dd{margin:0}
-.panel img{width:100%;border-radius:8px;display:block;margin-top:8px}
-.panel ol{margin:0;padding-left:1.2em;font-size:15px}.panel li{margin:.25em 0}
-.chip{display:inline-block;background:light-dark(#eef5e8,#22311b);color:var(--grass);border-radius:99px;padding:2px 10px;font-size:14px;margin:0 6px 6px 0}
-dialog{border:0;padding:0;background:transparent;max-width:min(96vw,1600px)}
-dialog::backdrop{background:rgba(10,6,14,.88)}
-dialog img{width:100%;display:block;border-radius:10px}
-dialog p{color:#fff4de;margin:8px 2px 0;font-size:15px}
-.lb{position:fixed;top:10px;right:10px}
-@media(max-width:900px){.hero .wrap,.cols{grid-template-columns:minmax(0,1fr)}aside{position:static}}
-@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+  :root { color-scheme: light; }
+  body { margin: 0; background: #ecebe4; color: #23251f; font-family: Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+  .kit { max-width: 1080px; margin: 0 auto; padding: 22px 16px 10px; }
+  .kit h1 { font-size: 1.15rem; margin: 0 0 4px; }
+  .kit p { margin: 0 0 12px; font-size: 0.92rem; color: #4b4e44; line-height: 1.5; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
+  .summary { flex: 1 1 420px; background: #fbfaf5; border: 1px solid #dcd8c8; border-radius: 10px; padding: 9px 12px; font-size: 0.95rem; }
+  input { flex: 1 1 420px; font: inherit; font-size: 0.9rem; padding: 9px 12px; border: 1px solid #dcd8c8; border-radius: 10px; background: #fff; }
+  button { font: inherit; font-weight: 700; font-size: 0.9rem; padding: 9px 16px; border-radius: 10px; border: 1px solid #c99a3c; background: #d9a84a; color: #22261f; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #22261f; outline-offset: 2px; }
+  .note { font-size: 0.85rem; color: #6b6e62; min-height: 1.2em; }
+  .page { padding: 6px 16px 30px; }
+  details { max-width: 1080px; margin: 0 auto 40px; padding: 0 16px; }
+  summary { cursor: pointer; font-weight: 700; margin: 0 0 10px; }
+  ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; padding: 0; list-style: none; counter-reset: g; }
+  ol li { counter-increment: g; font-size: 0.85rem; }
+  ol li img { display: block; width: 100%; border-radius: 8px; }
+  ol li span::before { content: counter(g) ". "; font-weight: 700; }
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="band hero">
-  <div class="wrap">
-    <figure>
-      <img src="screenshots/05-lineup.jpg" width="1920" height="1080" alt="The three vehicles parked in a sunny meadow: a red dirt bike, a black enduro facing the camera and a yellow sport ATV, with a terraced hill behind">
-      <figcaption>The Dirt Bike, the Enduro and the Sport ATV, in game.</figcaption>
-    </figure>
-    <div>
-      <h1>Dirt Bike: ModDB page</h1>
-      <p>Everything for the mod's listing on the Vintage Story ModDB, for version 0.303.0-pre.13: ten in-game screenshots with captions, the summary line and the description. Copy the description with the button and paste it into the description editor; headings, lists and tables carry over.</p>
-      <div class="sum"><b>Summary line (94 characters)</b><span id="summary">Ride a dirt bike, an enduro or a sport ATV over Vintage Story's blocky hills like smooth dirt.</span></div>
-      <div class="btns">
-        <button id="copyDesc" type="button">Copy description</button>
-        <button id="copySum" class="alt" type="button">Copy summary</button>
-      </div>
-      <div class="status" id="status" aria-live="polite"></div>
-      <nav class="nav"><a href="#screenshots">Screenshots</a><a href="#description">Description</a></nav>
-    </div>
-  </div>
-</header>
-
-<main>
-  <section class="band" id="screenshots">
-    <div class="wrap">
-      <h2 class="sec">Screenshots</h2>
-      <p class="note">All taken in Vintage Story 1.22 with this version, in a fresh creative world, the HUD hidden and nothing edited but the crop. Upload them in this order to the listing's screenshots; the caption under each is its suggested title. The files are in <code>docs/moddb/screenshots/</code>, 1920×1080 except where noted. Select a picture to see it full size.</p>
-      <div class="gal" id="gal"></div>
-    </div>
-  </section>
-
-  <section class="band" id="description" style="padding-top:0">
-    <div class="wrap cols">
-      <div>
-        <h2 class="sec">Description</h2>
-        <p class="note">As it will appear on the ModDB page. The copy button copies only this box.</p>
-        <article id="desc">
-          <h2>Dirt Bike</h2>
-          <p>Three off-road vehicles for covering big distances fast: a light motocross dirt bike, a big enduro and a sport ATV. They ride Vintage Story's blocky landscape like real dirt on long-travel suspension, carry momentum up steps, hang in the air off ramps, feel hills and surfaces, ford shallow water and plow through foliage, with forgiving arcade handling that never punishes a mistake.</p>
-
-          <h3>The vehicles</h3>
-          <table class="stack">
-            <thead><tr><th></th><th>Dirt Bike</th><th>Enduro</th><th>Sport ATV</th></tr></thead>
-            <tbody>
-              <tr><td>Top speed / boost</td><td>28 / 44 blocks/s</td><td>35 / 53 blocks/s</td><td>27 / 42 blocks/s</td></tr>
-              <tr><td>Character</td><td>Light, the best jumper</td><td>Heavy and planted at speed, lower jumps, levels out quickly in the air</td><td>No lean, the body rolls with side slopes, the rear steps out in hard turns, keeps some grip on ice</td></tr>
-              <tr><td>Engine</td><td>250 cc four-stroke motocross single</td><td>890 cc 270° parallel twin</td><td>450 cc four-stroke single</td></tr>
-              <tr><td>Seats</td><td>Rider and passenger</td><td>Rider and passenger</td><td>Rider only</td></tr>
-              <tr><td>Size</td><td>Slips through 1-block gaps</td><td>Slips through 1-block gaps</td><td>Too wide for 1-block gaps</td></tr>
-            </tbody>
-          </table>
-
-          <h3>Features</h3>
-          <ul>
-            <li><b>Rides blocks like dirt.</b> Block stairs ride like a slope, a single block is a mound and slabs are gentle ramps. The suspension soaks up what is left, loads up at the bottom of a ramp and pops at the lip.</li>
-            <li><b>Momentum climbing.</b> At a crawl you climb steps up to 1.25 blocks. With speed you roll up taller ones: about 2 blocks at 15 blocks/s and 3 blocks from 24 blocks/s. Each step costs speed.</li>
-            <li><b>Hills that matter.</b> The engine is power-limited: climbs bleed off speed and bog the engine, and descents add speed. Boost takes the dirt bike from 28 to 44 blocks per second (about 100 to 160 km/h).</li>
-            <li><b>Surfaces feel different.</b> Soil grips best, gravel is loose, sand spins the wheel, snow drags and needs a run-up, ice slides and can't be climbed, and mud is heavy and slow. Too much throttle on loose ground throws up a roost of dirt, and in hard corners the rear slides out, always recovering.</li>
-            <li><b>Jumps and air.</b> Tap Jump to hop, or hold it to compress the suspension and release it for a big jump of up to about 4.5 blocks. Release right at a ramp's lip for a preload pop. Rollers give short air at speed, ramps always launch, and you hang near the top of the arc. In the air, W and S pitch the nose and you keep some steering.</li>
-            <li><b>Water.</b> Ford water up to about a block deep with a big spray. At boost speed you can skim across a short stretch of deep water. Ride into a lake and you get dumped: the bike sinks and you swim.</li>
-            <li><b>Forests.</b> Push through grass, leaves and branches. At speed some grown leaves break and branchy leaves drop sticks, berry bushes slow you to a crawl, and crops, saplings and player-placed leaves are never harmed. Breaking is decided by the server, respects land claims and is rate limited.</li>
-            <li><b>Engine sound.</b> Each vehicle has its own engine, rendered with Engine Simulator, a physical engine simulation: idle, on-throttle and off-throttle sound at several revs, a sequential gearbox that revs out and shifts, the rev limiter bouncing in the air, an electric start, afterfire pops when you shut the throttle, valve and gear noise, and Doppler on bikes that pass you.</li>
-            <li><b>Motocross camera.</b> Getting on as the driver switches to a third-person chase camera. It swings through turns, widens with speed, dips on landings and keeps out of the ground. Leaves and bushes between you and the camera are cut away. Move the mouse to look around the bike.</li>
-            <li><b>Forgiving.</b> No damage, you're never thrown off, you always land on your wheels, and glancing wall hits scrape you along instead of stopping you dead. If the terrain ahead hasn't loaded yet, the bike slows down before the edge.</li>
-            <li><b>Feedback.</b> The bikes lean into turns and pitch with slopes, the wheels and handlebars move, and you get dust, water spray, exhaust puffs, landing thumps with camera shake, and a km/h speedometer.</li>
-            <li><b>Six colours</b> of each vehicle, and a passenger seat on the two bikes.</li>
-          </ul>
-
-          <h3>Getting one</h3>
-          <p>In creative mode, search for "Dirt Bike", "Enduro" or "Sport ATV". In survival, craft one in a 3×3 grid. The leather's colour picks the paint, and plain leather gives red.</p>
-          <pre>Dirt Bike     Enduro        Sport ATV
-.  L  .       .  L  .       .  L  .
-P  G  P       S  G  S       S  G  S
-P  .  P       C  G  C       S  G  S
-
-L = leather   G = temporal gear   P = iron plate
-S = steel plate   C = steel chain</pre>
-
-          <h3>Controls</h3>
-          <table class="stack">
-            <thead><tr><th>Action</th><th>Control</th></tr></thead>
-            <tbody>
-              <tr><td>Place</td><td>Right-click a block with the vehicle (it faces where you look)</td></tr>
-              <tr><td>Ride</td><td>Right-click the vehicle. The front seat drives; on the bikes a second player can hop on the back</td></tr>
-              <tr><td>Throttle / brake, reverse</td><td>W / S</td></tr>
-              <tr><td>Steer</td><td>A / D</td></tr>
-              <tr><td>Boost</td><td>Sprint + W</td></tr>
-              <tr><td>Jump</td><td>Tap Space, or hold and release</td></tr>
-              <tr><td>In the air</td><td>W tilts the nose down, S tilts it up</td></tr>
-              <tr><td>Get off</td><td>Sneak</td></tr>
-              <tr><td>Pick up</td><td>Shift + right-click an empty vehicle</td></tr>
-            </tbody>
-          </table>
-
-          <h3>Settings</h3>
-          <p>Physics settings are in <code>ModConfig/dirtbike.json</code>, which the server sends to every player. The Enduro and ATV scale with it, so a server that makes the dirt bike faster makes them faster too. Camera, sound and effects settings are in each player's own <code>ModConfig/dirtbike-client.json</code>. If you just want a fast way to travel, set <code>TerrainEffect</code> to 0 and every block rides like stone.</p>
-
-          <h3>Compatibility</h3>
-          <ul>
-            <li>Vintage Story 1.22. Needed on both the server and every client, and works in multiplayer.</li>
-            <li>Slab blocks, including those from terrain slab mods, ride as gentle slopes.</li>
-          </ul>
-
-          <h3>Known limitations</h3>
-          <ul>
-            <li>At speed the wheels can sit up to about half a block inside a block edge.</li>
-            <li>Faces taller than 3 blocks are walls, and steep faces from a standstill are marginal.</li>
-            <li>Skimming over deep water needs boost speed.</li>
-            <li>Other players' vehicles are drawn from network data, so they can look slightly different from what their driver sees.</li>
-          </ul>
-
-          <h3>Credits</h3>
-          <p>Engine sounds are rendered with <a href="https://github.com/ange-yaghi/engine-sim">Engine Simulator</a> by AngeTheGreat (MIT licence), including its exhaust impulse responses, and tone-matched to "Quad - Accelerations" by Joseph Sardin, <a href="https://bigsoundbank.com">BigSoundBank.com</a> (CC0).</p>
-          <p>This is a pre-release: feedback and bug reports are welcome in the comments.</p>
-        </article>
-      </div>
-
-      <aside>
-        <div class="panel">
-          <h3>Listing details</h3>
-          <dl>
-            <dt>Name</dt><dd>Dirt Bike</dd>
-            <dt>Mod id</dt><dd>dirtbike</dd>
-            <dt>Version</dt><dd>0.303.0-pre.13</dd>
-            <dt>Game</dt><dd>1.22</dd>
-            <dt>Side</dt><dd>Client and server</dd>
-            <dt>Upload</dt><dd>dirtbike_0.303.0-pre.13.zip</dd>
-          </dl>
-        </div>
-        <div class="panel">
-          <h3>Suggested tags</h3>
-          <span class="chip">Vehicles</span><span class="chip">Transportation</span><span class="chip">Exploration</span><span class="chip">Multiplayer</span><span class="chip">Sound</span>
-        </div>
-        <div class="panel">
-          <h3>Upload order</h3>
-          <ol id="order"></ol>
-        </div>
-        <div class="panel">
-          <h3>Logo files</h3>
-          <p class="note" style="margin:0">Square 480×480 (below) and 480×320 in <code>docs/moddb/</code>. The zip also includes a 256×256 <code>modicon.png</code> for the in-game mod manager.</p>
-          <img src="logo-480x480.png" width="480" height="480" alt="Square Dirt Bike logo: a rider on a red dirt bike in tall grass below rock spires">
-        </div>
-      </aside>
-    </div>
-  </section>
-</main>
-
-<dialog id="lb"><img id="lbImg" alt=""><p id="lbCap"></p><button class="lb" id="lbClose" type="button">Close</button></dialog>
-
+<div class="kit">
+  <h1>Dirt Bike: the ModDB page</h1>
+  <p>Below is the description exactly as it goes into ModDB's HTML editor, laid out like the Modern Arsenal page. ModDB only shows images from
+  public addresses: put the folder of images online, paste its address here, then copy.</p>
+  <div class="row"><div class="summary" id="sum">Ride a dirt bike, an enduro or a sport ATV over Vintage Story's blocky hills like smooth dirt.</div><button type="button" id="copySum">Copy summary</button></div>
+  <div class="row"><input id="base" type="url" placeholder="Public address of the img folder, e.g. https://example.org/dirtbike/img/" aria-label="Public address of the image folder"><button type="button" id="copyDesc">Copy description HTML</button></div>
+  <div class="note" id="note" role="status"></div>
+</div>
+<div class="page" id="desc">
+<div style="max-width: 1080px; margin: 0 auto; font-family: Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16.5px; line-height: 1.65; color: #23251f; background: #fbfaf5; border: 1px solid #dcd8c8; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.07);"><img style="display: block; width: 100%; height: auto;" src="img/hero.jpg" alt="Dirt Bike" width="1280" />
+<div style="padding: 28px 32px 8px;">
+<p style="margin: 0 0 8px; font-size: 1.65em; font-weight: bold; line-height: 1.2; letter-spacing: -0.01em;">Blocky hills ride like dirt.</p>
+<p style="margin: 0 0 18px; font-size: 1.1em; color: #4b4e44;">A light motocross dirt bike, a big enduro and a sport ATV for covering big distances fast. They ride Vintage Story's blocky landscape on long-travel suspension: steps become mounds, crests launch you, sand, snow, ice and mud each feel different, and the handling is forgiving enough that a mistake never costs you the ride.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px;">
+<div style="flex: 1 1 calc(33.3% - 40px); min-width: 150px; background: #22261f; color: #d9a84a; border-radius: 12px; padding: 14px 16px; text-align: center;">
+<div style="font-size: 1.9em; font-weight: 800; line-height: 1.1;">3</div>
+<div style="font-size: 0.9em; color: #e9e4d2; margin-top: 4px;">vehicles</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 40px); min-width: 150px; background: #22261f; color: #d9a84a; border-radius: 12px; padding: 14px 16px; text-align: center;">
+<div style="font-size: 1.9em; font-weight: 800; line-height: 1.1;">6</div>
+<div style="font-size: 0.9em; color: #e9e4d2; margin-top: 4px;">colours of each</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 40px); min-width: 150px; background: #22261f; color: #d9a84a; border-radius: 12px; padding: 14px 16px; text-align: center;">
+<div style="font-size: 1.9em; font-weight: 800; line-height: 1.1;">53</div>
+<div style="font-size: 0.9em; color: #e9e4d2; margin-top: 4px;">blocks/s, the enduro on boost</div>
+</div>
+</div>
+<p style="margin: 10px 0 0; font-size: 0.92em; color: #6b6e62;"><strong>Requires Vintage Story 1.22.</strong> Install on the server and on every client, with the same version for everyone. No other mods required.</p>
+</div>
+<div style="margin: 20px 32px; background: #fff1d6; border: 1px solid #e0a93a; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #e7a537; color: #22261f; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em;">Pre-release 0.303.0-pre.13, for testers</div>
+<div style="padding: 14px 20px 6px;">
+<p style="margin: 0 0 10px;"><strong>Back up your world</strong> and expect the handling and the engine sounds to keep changing until 1.0. Most wanted feedback: how the three vehicles feel on your terrain, the engine sounds, and multiplayer. Tell us in the comments.</p>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Three ways to ride</div>
+<div style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px;">
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/01-dirtbike.jpg" alt="Dirt bike" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Dirt bike</strong><br />A 250 cc four-stroke motocross single. Light and the best jumper: 28 blocks/s, 44 on boost.</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/02-enduro.jpg" alt="Enduro" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Enduro</strong><br />An 890 cc 270&deg; parallel twin with panniers. Heavy and planted at speed, it levels out quickly in the air: 35 blocks/s, 53 on boost.</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/03-atv.jpg" alt="Sport ATV" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Sport ATV</strong><br />A 450 cc single on four wheels. No lean: the body rolls with side slopes, the rear steps out in hard turns, and it keeps some grip on ice.</div>
+</div>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Ride together</div>
+<div style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px;">
+<div style="flex: 1 1 100%; min-width: 280px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/04-ride-together.jpg" alt="Three riders on dirt bikes" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Bring your friends</strong><br />Works in multiplayer: you hear other players' engines, with Doppler as they pass. The dirt bike and the enduro carry a passenger on the back.</div>
+</div>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Big air</div>
+<div style="padding: 16px 20px 0;">
+<p style="margin: 0;">Tap Jump to hop, or hold it to compress the suspension and release for a big jump. Release right at a ramp's lip for a preload pop. Rollers give short air at speed, ramps always launch, and you hang near the top of the arc; in the air, W and S pitch the nose and you keep some steering. You always land on your wheels.</p>
+</div>
+<div style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px;">
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/05-air-dirtbike.jpg" alt="Dirt bike in the air" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Dirt bike</strong><br />The lightest of the three flies furthest.</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/06-air-enduro.jpg" alt="Enduro in the air" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Enduro</strong><br />Heavier, lower jumps, and it settles level in the air.</div>
+</div>
+<div style="flex: 1 1 calc(33.3% - 14px); min-width: 240px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/07-air-atv.jpg" alt="Sport ATV in the air" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Sport ATV</strong><br />No lean on four wheels, and it still leaves the ground.</div>
+</div>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Built for the terrain</div>
+<div style="padding: 16px 20px 0;">
+<ul style="margin: 0; padding-left: 20px;">
+<li style="margin: 0 0 6px;"><strong>Rides blocks like dirt.</strong> Block stairs ride like a slope, a single block is a mound and slabs are gentle ramps. The suspension soaks up what is left, loads up at the bottom of a ramp and pops at the lip.</li>
+<li style="margin: 0 0 6px;"><strong>Momentum climbing.</strong> At a crawl you climb steps up to 1.25 blocks. With speed you roll up taller ones: about 2 blocks at 15 blocks/s and 3 blocks from 24 blocks/s. Each step costs speed.</li>
+<li style="margin: 0 0 6px;"><strong>Hills that matter.</strong> The engine is power-limited: climbs bleed off speed and bog the engine, and descents add speed.</li>
+<li style="margin: 0 0 6px;"><strong>Surfaces feel different.</strong> Soil grips best, gravel is loose, sand spins the wheel, snow drags and needs a run-up, ice slides and can't be climbed, and mud is heavy and slow. Too much throttle on loose ground throws up a roost of dirt.</li>
+<li style="margin: 0 0 6px;"><strong>Water.</strong> Ford water up to about a block deep with a big spray. At boost speed you can skim a short stretch of deep water. Ride into a lake and you get dumped: the bike sinks and you swim.</li>
+<li style="margin: 0 0 6px;"><strong>Forests.</strong> Push through grass, leaves and branches. At speed some grown leaves break and branchy leaves drop sticks; crops, saplings and player-placed leaves are never harmed. Breaking is decided by the server and respects land claims.</li>
+<li style="margin: 0 0 6px;"><strong>Engine sound.</strong> Each vehicle has its own engine, rendered with Engine Simulator: idle, on- and off-throttle sound at several revs, a sequential gearbox, the rev limiter bouncing in the air, an electric start and afterfire pops.</li>
+<li style="margin: 0 0 6px;"><strong>Forgiving.</strong> No damage, you're never thrown off, and glancing wall hits scrape you along instead of stopping you dead.</li>
+</ul>
+</div>
+<div style="padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px;">
+<div style="flex: 1 1 calc(50% - 14px); min-width: 280px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/08-six-colours.jpg" alt="Six dirt bikes" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Six colours</strong><br />Red, orange, yellow, green, blue and black, for every vehicle. In survival the leather picks the paint.</div>
+</div>
+<div style="flex: 1 1 calc(50% - 14px); min-width: 280px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"><img style="display: block; width: 100%; height: auto;" src="img/09-chase-camera.jpg" alt="Chase camera" width="1280" />
+<div style="padding: 10px 12px 12px; font-size: 0.92em;"><strong style="font-size: 1.08em;">Motocross camera</strong><br />Getting on as the driver switches to a chase camera that swings through turns, widens with speed, dips on landings and cuts away the leaves between you and the bike.</div>
+</div>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">The vehicles</div>
+<div style="padding: 16px 20px 10px;">
+<table style="width: 100%; border-collapse: collapse; font-size: 0.95em;">
+<tbody>
+<tr><td style="padding: 7px 10px; text-align: left; color: #22261f;"></td><th style="padding: 7px 10px; text-align: left; color: #22261f;">Dirt bike</th><th style="padding: 7px 10px; text-align: left; color: #22261f;">Enduro</th><th style="padding: 7px 10px; text-align: left; color: #22261f;">Sport ATV</th></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Top speed / boost</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">28 / 44 blocks/s</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">35 / 53 blocks/s</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">27 / 42 blocks/s</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Character</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Light, the best jumper</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Heavy and planted at speed, lower jumps</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">No lean, slides in hard turns, grips on ice</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Engine</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">250 cc four-stroke single</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">890 cc 270&deg; parallel twin</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">450 cc four-stroke single</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Seats</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Rider and passenger</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Rider and passenger</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Rider only</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Size</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Slips through 1-block gaps</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Slips through 1-block gaps</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Too wide for 1-block gaps</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Getting started</div>
+<div style="padding: 16px 20px 10px;">
+<div style="display: flex; flex-wrap: wrap; gap: 18px;">
+<div style="flex: 1 1 calc(50% - 18px); min-width: 280px;">
+<p style="margin: 0 0 6px;"><strong>Creative:</strong> search for "Dirt Bike", "Enduro" or "Sport ATV".</p>
+<p style="margin: 0 0 6px;"><strong>Survival:</strong> craft one in a 3&times;3 grid. The leather's colour picks the paint; plain leather gives red.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 6px;"><div style="flex: 1 1 120px;"><strong>Dirt bike</strong><pre style="margin: 0; padding: 10px 12px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.95em; line-height: 1.35;">. L .
+P G P
+P . P</pre></div><div style="flex: 1 1 120px;"><strong>Enduro</strong><pre style="margin: 0; padding: 10px 12px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.95em; line-height: 1.35;">. L .
+S G S
+C G C</pre></div><div style="flex: 1 1 120px;"><strong>Sport ATV</strong><pre style="margin: 0; padding: 10px 12px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.95em; line-height: 1.35;">. L .
+S G S
+S G S</pre></div></div>
+<p style="margin: 0; font-size: 0.9em; color: #6b6e62;">L leather, G temporal gear, P iron plate, S steel plate, C steel chain</p>
+</div>
+<div style="flex: 1 1 calc(50% - 18px); min-width: 280px;">
+<table style="width: 100%; border-collapse: collapse; font-size: 0.95em;">
+<tbody>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Place</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Right-click a block with the vehicle (it faces where you look)</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Ride</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Right-click the vehicle; the front seat drives</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Throttle / brake, reverse</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">W / S</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Steer</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">A / D</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Boost</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Sprint + W</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Jump</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Tap Space, or hold and release</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">In the air</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">W tilts the nose down, S tilts it up</td></tr>
+<tr><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;">Get off / pick up</td><td style="padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;">Sneak / Shift + right-click an empty vehicle</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Servers and other mods</div>
+<div style="padding: 16px 20px 10px;">
+<p style="margin: 0 0 10px;">Physics settings are in <code>ModConfig/dirtbike.json</code>, which the server sends to every player. The enduro and the ATV scale with it, so a server that makes the dirt bike faster makes them faster too. Camera, sound and effects settings are in each player's own <code>ModConfig/dirtbike-client.json</code>. If you just want a fast way to travel, set <code>TerrainEffect</code> to 0 and every block rides like stone.</p>
+<p style="margin: 0 0 6px;">No other mods needed. Slab blocks, including those from terrain slab mods, ride as gentle slopes.</p>
+<p style="margin: 0 0 6px;"><strong>Known limitations:</strong> at speed the wheels can sit up to about half a block inside a block edge; faces taller than 3 blocks are walls; skimming deep water needs boost speed; other players' vehicles can look slightly different from what their driver sees.</p>
+</div>
+</div>
+<div style="margin: 20px 32px; background: #ffffff; border: 1px solid #dcd8c8; border-radius: 12px; overflow: hidden;">
+<div style="padding: 12px 20px; background: #22261f; color: #d9a84a; font-weight: 800; font-size: 1.05em; letter-spacing: 0.02em; border-left: 6px solid #d9a84a;">Notes and credits</div>
+<div style="padding: 16px 20px 10px;">
+<ul style="margin: 0; padding-left: 20px;">
+<li style="margin: 0 0 6px;">Built for Vintage Story 1.22. Version 0.303.0-pre.13 is a pre-release for testers.</li>
+<li style="margin: 0 0 6px;">Engine sounds are rendered with Engine Simulator by AngeTheGreat (MIT licence), including its exhaust impulse responses, and tone-matched to "Quad - Accelerations" by Joseph Sardin, BigSoundBank.com (CC0).</li>
+<li style="margin: 0 0 6px;">The screenshots are in-game, at golden hour, with stand-in riders.</li>
+<li style="margin: 0 0 6px;">Yes, this was "Built by AI", but it didn't do it alone.</li>
+</ul>
+</div>
+<p style="margin: 0 20px 16px; font-size: 0.95em;">Bug reports, videos of your best jumps and opinions on the handling are very welcome.</p>
+</div>
+</div>
+</div>
+<details>
+<summary>Gallery uploads, in order (10 images, 1280&times;720; the hero is 1280&times;540)</summary>
+<ol>
+<li><a href="img/hero.jpg" target="_blank"><img src="img/hero.jpg" alt="" loading="lazy"></a><span>Big air in front of the mesa</span></li>
+<li><a href="img/04-ride-together.jpg" target="_blank"><img src="img/04-ride-together.jpg" alt="" loading="lazy"></a><span>Three riders, three dirt bikes</span></li>
+<li><a href="img/01-dirtbike.jpg" target="_blank"><img src="img/01-dirtbike.jpg" alt="" loading="lazy"></a><span>The dirt bike</span></li>
+<li><a href="img/02-enduro.jpg" target="_blank"><img src="img/02-enduro.jpg" alt="" loading="lazy"></a><span>The enduro</span></li>
+<li><a href="img/03-atv.jpg" target="_blank"><img src="img/03-atv.jpg" alt="" loading="lazy"></a><span>The sport ATV</span></li>
+<li><a href="img/05-air-dirtbike.jpg" target="_blank"><img src="img/05-air-dirtbike.jpg" alt="" loading="lazy"></a><span>Dirt bike in the air</span></li>
+<li><a href="img/06-air-enduro.jpg" target="_blank"><img src="img/06-air-enduro.jpg" alt="" loading="lazy"></a><span>Enduro in the air</span></li>
+<li><a href="img/07-air-atv.jpg" target="_blank"><img src="img/07-air-atv.jpg" alt="" loading="lazy"></a><span>Sport ATV in the air</span></li>
+<li><a href="img/08-six-colours.jpg" target="_blank"><img src="img/08-six-colours.jpg" alt="" loading="lazy"></a><span>Six colours</span></li>
+<li><a href="img/09-chase-camera.jpg" target="_blank"><img src="img/09-chase-camera.jpg" alt="" loading="lazy"></a><span>The motocross chase camera</span></li>
+</ol>
+</details>
 <script>
-{
-  const SHOTS = [
-    ['01-enduro-meadow', 'The Enduro in the meadow', 'A blue Enduro cruising a dry meadow under blocky hills.'],
-    ['02-dirtbike-lupines', 'Dirt bike in the lupines', 'A green dirt bike crossing open grass past a clump of lupines.'],
-    ['03-dirtbike-ledge', 'Terraces ride like dirt', 'A red dirt bike up on a terrace ledge; block steps ride like smooth slopes.'],
-    ['04-atv-meadow', 'The Sport ATV', 'An orange Sport ATV rolling along a terraced slope.'],
-    ['05-lineup', 'Three vehicles', 'Left to right: the Dirt Bike, the Enduro and the Sport ATV.'],
-    ['06-six-colours', 'Six colours', 'Every vehicle comes in red, orange, yellow, green, blue and black; the leather in the recipe picks the paint.'],
-    ['07-ford', 'Fording the shallows', 'A blue dirt bike in the shallows at a lake shore.', '1536×864'],
-    ['08-lake', 'Lakeside', 'An Enduro on a grassy islet, with the lake and rock spires behind.'],
-    ['09-enduro-closeup', 'The Enduro up close', 'The black Enduro parked in tall grass by the water.'],
-    ['10-deer', 'Company', 'A red dirt bike and two curious deer.', '1536×864'],
-  ];
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const gal = document.getElementById('gal');
-  gal.innerHTML = SHOTS.map(([f, t, d, size], i) => `<figure class="shot" style="margin:0"><img src="screenshots/${f}.jpg" loading="lazy" width="1920" height="1080" alt="${esc(d)}" data-i="${i}"><div><b>${esc(t)}</b><span>${esc(d)}</span><span class="file">${f}.jpg${size ? ' · ' + size : ''}</span></div></figure>`).join('');
-  document.getElementById('order').innerHTML = SHOTS.map(([f, t]) => `<li>${esc(t)}</li>`).join('');
-
-  const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg'), lbCap = document.getElementById('lbCap');
-  gal.addEventListener('click', e => {
-    const im = e.target.closest('img[data-i]'); if (!im) return;
-    const s = SHOTS[+im.dataset.i];
-    lbImg.src = im.src; lbImg.alt = s[2]; lbCap.textContent = s[1] + ': ' + s[2];
-    try { lb.showModal(); } catch (err) { lb.setAttribute('open', ''); }
-  });
-  document.getElementById('lbClose').addEventListener('click', () => lb.close());
-  lb.addEventListener('click', e => { if (e.target === lb) lb.close(); });
-
-  const status = document.getElementById('status');
-  const say = t => { status.textContent = t; };
-  async function copyHtml(el) {
-    const html = el.innerHTML, text = el.innerText;
-    try {
-      if (window.ClipboardItem && navigator.clipboard.write) {
-        await navigator.clipboard.write([new ClipboardItem({
-          'text/html': new Blob([html], {type: 'text/html'}),
-          'text/plain': new Blob([text], {type: 'text/plain'})
-        })]);
-      } else {
-        await navigator.clipboard.writeText(text);
-      }
-      say('Copied. Paste it into the ModDB description editor.');
-    } catch (e) {
-      const r = document.createRange(); r.selectNodeContents(el);
-      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-      say('Copying was blocked here. The text is selected; press Ctrl+C.');
-    }
-  }
-  document.getElementById('copyDesc').addEventListener('click', () => copyHtml(document.getElementById('desc')));
-  document.getElementById('copySum').addEventListener('click', async () => {
-    const t = document.getElementById('summary').textContent;
-    try { await navigator.clipboard.writeText(t); say('Summary copied.'); }
-    catch (e) { say('Copying was blocked here. Select the summary and press Ctrl+C.'); }
-  });
+const note = document.getElementById('note');
+async function put(text, what) {
+  try { await navigator.clipboard.writeText(text); note.textContent = what + ' copied.'; }
+  catch (err) { note.textContent = 'The browser blocked the clipboard: select the text and copy it by hand.'; }
 }
+document.getElementById('copySum').addEventListener('click', () => put(document.getElementById('sum').textContent, 'Summary'));
+document.getElementById('copyDesc').addEventListener('click', () => {
+  let base = document.getElementById('base').value.trim();
+  if (!base) { note.textContent = 'Paste the public address of the img folder first; without it ModDB shows no images.'; return; }
+  if (!base.endsWith('/')) base += '/';
+  put(document.getElementById('desc').innerHTML.trim().split('src="img/').join('src="' + base), 'Description HTML');
+});
 </script>
 </body>
 </html>

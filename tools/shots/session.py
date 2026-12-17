@@ -1,10 +1,11 @@
 """Screenshot session for VS Cycle: a test server and an off-screen game client, driven step by step.
 
-    python tools/shots/session.py [--seed 1234] [--zip bin/Release/dirtbike_<version>.zip] [--vd 320]
+    python tools/shots/session.py [--seed 1234] [--playstyle surviveandbuild] [--zip bin/Release/dirtbike_<version>.zip] [--vd 320]
 
 It reuses the VS Backrooms client rig (..\\VS Backrooms\\tools\\clientrig\\rig.py: the shared client lock, the isolated
 client data dir with a copy of your clientsettings.json, the window moved off-screen once the world has loaded) with
-this repo's ShotBot fork (tools/shots/shotbot: adds `holdbg` and `orbit`). The world is a fresh creative standard world.
+this repo's ShotBot fork (tools/shots/shotbot: adds `holdbg`, `orbit` and `mount`, and the server command /shot to
+place vehicles, seat bot riders on them and drive them). The world is a fresh creative standard world.
 
 Once the client is in the world, append steps to <root>/in.txt, one per line, as in a rig scenario:
     bot: <shotbot line>      e.g. bot: tp 100 120 -40   bot: holdbg 3000 walkforward sprint   bot: mega hero
@@ -39,7 +40,7 @@ ZIP = None
 
 
 def prepare_mods(mods, root):
-    """Client mods: the dirtbike zip and the ShotBot fork. Server mods: the dirtbike zip."""
+    """Client and server mods: the dirtbike zip and the ShotBot fork (its server half adds the /shot staging commands)."""
     os.makedirs(mods, exist_ok=True)
     for old in glob.glob(os.path.join(mods, "dirtbike_*.zip")):
         os.remove(old)
@@ -50,6 +51,7 @@ def prepare_mods(mods, root):
     shutil.rmtree(smods, ignore_errors=True)
     os.makedirs(smods)
     shutil.copy(ZIP, smods)
+    shutil.copytree(SHOTBOT_OUT, os.path.join(smods, "shotbot"))
     return smods
 
 
@@ -101,11 +103,12 @@ def main():
     ap.add_argument("--port", type=int, default=42997)
     ap.add_argument("--vd", type=int, default=VD)
     ap.add_argument("--zip", default=None)
+    ap.add_argument("--playstyle", default="creativebuilding", help="e.g. surviveandbuild (then /gamemode creative)")
     a = ap.parse_args()
     VD = a.vd
     ZIP = os.path.abspath(a.zip) if a.zip else sorted(glob.glob(os.path.join(REPO, "bin", "Release", "dirtbike_*.zip")), key=os.path.getmtime)[-1]
     a.mods = os.path.join(ROOT, "clientmods")
-    a.world = {"worldType": "standard", "playStyle": "creativebuilding"}
+    a.world = {"worldType": "standard", "playStyle": a.playstyle}
     inp, outp = os.path.join(ROOT, "in.txt"), os.path.join(ROOT, "out.txt")
     os.makedirs(ROOT, exist_ok=True)
     for f in (inp, outp):
