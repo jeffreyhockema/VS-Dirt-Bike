@@ -2,10 +2,11 @@
 
     python tools/moddb/build_description.py [--img-base https://.../docs/moddb/img/] [--links https://github.com/<user>/<repo>]
 
+By default the images and buttons point at the GitHub repository (jeffreyhockema/VS-Dirt-Bike, branch main).
+
 The layout follows the Modern Arsenal page (hero, tagline, stat tiles, pre-release box, section cards with image cards,
-the vehicle table, getting started, servers, notes and credits). ModDB only shows images from public URLs: by default the
-images point at moddb/img/ next to the file (for a local preview); pass --img-base with the public folder before pasting.
---links adds the Readme / Changelog / Report a bug buttons for a public repository.
+the vehicle table, getting started, servers, notes and credits). ModDB only shows images from public URLs, so the
+images point at the repository's raw files; the preview page uses the local copies.
 It also writes docs/moddb/index.html, a preview of the page with the summary, a copy button and the gallery list.
 The images are docs/moddb/img/*.jpg (1280x720, hero 1280x540), made from in-game shots (tools/shots).
 """
@@ -25,7 +26,7 @@ GRID = "padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px;"
 CARD = "background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 10px; overflow: hidden;"
 IMG = "display: block; width: 100%; height: auto;"
 CAP = "padding: 10px 12px 12px; font-size: 0.92em;"
-TD_HEAD = f"padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;"
+TD_HEAD = "padding: 7px 10px; border-top: 1px solid #e3dfcf; font-weight: bold; white-space: nowrap; vertical-align: top;"
 TD = "padding: 7px 10px; border-top: 1px solid #e3dfcf; vertical-align: top;"
 LI = "margin: 0 0 6px;"
 
@@ -79,7 +80,7 @@ def build(img_base, links):
     if links:
         out.append('<div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px;">'
                    + " ".join([button(links + "#readme", "Player guide", True),
-                               button(links + "/blob/main/CHANGELOG.md", "Changelog"),
+                               button(links + "#changelog", "Changelog"),
                                button(links + "/issues", "Report a bug")]) + "</div>")
     out.append('<p style="margin: 10px 0 0; font-size: 0.92em; color: #6b6e62;"><strong>Requires Vintage Story 1.22.</strong> '
                'Install on the server and on every client, with the same version for everyone. No other mods required.</p>')
@@ -155,8 +156,8 @@ def build(img_base, links):
              + "\n</tbody>\n</table>")
     out.append(section("The vehicles", '<div style="padding: 16px 20px 10px;">\n' + table + "\n</div>"))
 
-    pre = f"margin: 0; padding: 10px 12px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.95em; line-height: 1.35;"
-    recipes = (f'<div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 6px;">'
+    pre = "margin: 0; padding: 10px 12px; background: #f4f2e9; border: 1px solid #e3dfcf; border-radius: 8px; font-family: Consolas, monospace; font-size: 0.95em; line-height: 1.35;"
+    recipes = ('<div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 6px;">'
                + "".join(f'<div style="flex: 1 1 120px;"><strong>{n}</strong><pre style="{pre}">{g}</pre></div>'
                          for n, g in [("Dirt bike", ". L .\nP G P\nP . P"), ("Enduro", ". L .\nS G S\nC G C"), ("Sport ATV", ". L .\nS G S\nS G S")])
                + "</div>")
@@ -196,6 +197,7 @@ def build(img_base, links):
         "Engine sounds are rendered with Engine Simulator by AngeTheGreat (MIT licence), including its exhaust impulse responses, and "
         "tone-matched to \"Quad - Accelerations\" by Joseph Sardin, BigSoundBank.com (CC0).",
         "The screenshots are in-game, at golden hour, with stand-in riders.",
+    ] + ([f'Source code and issue tracker on <a style="color: #9a6f14; font-weight: 600;" href="{links}" target="_blank" rel="noopener">GitHub</a>.'] if links else []) + [
         "Yes, this was \"Built by AI\", but it didn't do it alone.",
     ]
     out.append(f'<div style="{BOX}">\n<div style="{HEAD}">Notes and credits</div>\n<div style="padding: 16px 20px 10px;">\n' + ul(notes)
@@ -204,6 +206,8 @@ def build(img_base, links):
     return "\n".join(out) + "\n"
 
 
+GITHUB = "https://github.com/jeffreyhockema/VS-Dirt-Bike"
+GITHUB_RAW = "https://raw.githubusercontent.com/jeffreyhockema/VS-Dirt-Bike/main/"
 SUMMARY = "Ride a dirt bike, an enduro or a sport ATV over Vintage Story's blocky hills like smooth dirt."
 GALLERY = [  # the images for ModDB's own image gallery, in upload order, with their captions
     ("hero.jpg", "Big air in front of the mesa"),
@@ -253,10 +257,10 @@ def preview_page(desc):
 <body>
 <div class="kit">
   <h1>Dirt Bike: the ModDB page</h1>
-  <p>Below is the description exactly as it goes into ModDB's HTML editor, laid out like the Modern Arsenal page. ModDB only shows images from
-  public addresses: put the folder of images online, paste its address here, then copy.</p>
+  <p>Below is the description exactly as it goes into ModDB's HTML editor, laid out like the Modern Arsenal page. The copied
+  HTML loads its images from the address below (the GitHub repository); the same text is in docs/moddb-description.html.</p>
   <div class="row"><div class="summary" id="sum">{e(SUMMARY)}</div><button type="button" id="copySum">Copy summary</button></div>
-  <div class="row"><input id="base" type="url" placeholder="Public address of the img folder, e.g. https://example.org/dirtbike/img/" aria-label="Public address of the image folder"><button type="button" id="copyDesc">Copy description HTML</button></div>
+  <div class="row"><input id="base" type="url" value="{GITHUB_RAW}docs/moddb/img/" placeholder="Public address of the img folder, e.g. https://example.org/dirtbike/img/" aria-label="Public address of the image folder"><button type="button" id="copyDesc">Copy description HTML</button></div>
   <div class="note" id="note" role="status"></div>
 </div>
 <div class="page" id="desc">
@@ -288,8 +292,8 @@ document.getElementById('copyDesc').addEventListener('click', () => {{
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--img-base", default="moddb/img/", help="the public folder of docs/moddb/img (with a trailing slash)")
-    ap.add_argument("--links", default=None, help="a public repository URL, for the guide / changelog / bug buttons")
+    ap.add_argument("--img-base", default=GITHUB_RAW + "docs/moddb/img/", help="the public folder of docs/moddb/img (trailing slash)")
+    ap.add_argument("--links", default=GITHUB, help="the public repository, for the guide / changelog / bug buttons ('' for none)")
     ap.add_argument("--out", default=os.path.join(REPO, "docs", "moddb-description.html"))
     a = ap.parse_args()
     links = a.links.rstrip("/") if a.links else None

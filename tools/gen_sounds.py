@@ -1,29 +1,15 @@
 """
-Physically informed engine sound synthesis for the three vehicles (OGG Vorbis, mono, 44.1 kHz).
+The gear change of each vehicle, and listening / measuring tools for the engine sound (OGG Vorbis, mono, 44.1 kHz).
 
-The model, per firing event:
-  combustion -> exhaust blowdown pulse: a steep front, an exponential decay and a turbulent rasp burst. Every event
-                has its own pressure, width, onset and turbulence, plus a slow 2-8 Hz load wobble. Harder pulses get a
-                sharper front and disproportionately more rasp.
-             -> exhaust system as a Kelly-Lochbaum waveguide: sections of different diameter (header, the two-stroke's
-                diffuser / belly / baffle cones and stinger, collectors, muffler chambers) with scattering junctions.
-                A twin has a header per cylinder.
-             -> pressure-dependent saturation (asymmetric: shock steepening), muffler packing (low-pass), radiation
-  + intake (suction pulses and air rush through the airbox snorkel, opens up with the throttle)
-  + mechanics (engine block modes struck by each combustion, valve train ticks at 1.8-4 kHz, primary gear whine)
+The engine loops, starts, stop and pops are rendered with Engine Simulator (tools/esim_engine.py). This file keeps a
+small physical exhaust model (blowdown pulses through a Kelly-Lochbaum waveguide per vehicle, ENGINES) that sets the
+loudness reference of the gear change, the four afterfire kinds (POP_KINDS) that esim_engine sends through its exhaust,
+and DSP helpers esim_engine shares. Up to 0.303.0-pre.3 it synthesised the whole engine; that code is in git history.
 
-Output per vehicle, assets/dirtbike/sounds/engine/<vehicle>/:
-  idle.ogg, on-<rpm>.ogg, off-<rpm>.ogg, limiter.ogg   seamless loops at fixed rpm. The game crossfades the two
-                                                       nearest loops and pitches each one by at most about 1.3x.
-  start.ogg, stop.ogg, pop1..4.ogg, shift.ogg          one-shots
-
-Loops are exactly periodic. Every random choice is drawn per cycle from a table of `m` cycles, so the excitation
-repeats after m cycles and the linear waveguide plus the memoryless saturation settle into the same period, with
-no crossfaded seam. Every loop starts at the same crank angle (30 degrees before cylinder 1 fires), so the game can
-keep the layers phase-locked.
+Output per vehicle: assets/dirtbike/sounds/engine/<vehicle>/shift.ogg
 
 Run:
-  python tools/gen_sounds.py [vehicle...]         # build sounds
+  python tools/gen_sounds.py [vehicle...]         # the gear change
   python tools/gen_sounds.py --analyze [vehicle]  # level, spectral balance, cycle-to-cycle variation of every layer
   python tools/gen_sounds.py --measure FILE... [--rpm R --stroke 2|4]   # the same numbers for any recording
   python tools/gen_sounds.py --preview TRACE OUT  # mix a ride from a harness trace (SimHarness --engine-trace)
@@ -166,15 +152,6 @@ def bandpass(x, lo, hi, order=2):
     return signal.sosfilt(signal.butter(order, (lo, hi), "band", fs=SR, output="sos"), x)
 
 
-def comb(x, length_m, refl, damp, c):
-    d = max(2, int(round(2 * length_m / c * SR)))
-    a = np.zeros(d + 1)
-    a[0] = 1.0
-    a[1] -= damp
-    a[d] -= refl * (1 - damp)
-    return signal.lfilter([1.0, -damp], a, x)
-
-
 # ====================================================================== exhaust waveguide
 
 def tube_ir(sections, c, r_port, r_end, loss, seconds=0.25):
@@ -249,16 +226,6 @@ def add_pulses(buf, events, noise, rasp, sign=1.0):
         v = amp * (sign * q + rasp * rs * noise[ni % len(noise)][:span] * e)
         ok = (idx >= 0) & (idx < n)
         buf[idx[ok]] += v[ok]
-
-
-def add_clicks(buf, times, amps):
-    n = len(buf)
-    for t, a in zip(times, amps):
-        i = int(np.floor(t))
-        f = t - i
-        if 0 <= i < n - 1:
-            buf[i] += a * (1 - f)
-            buf[i + 1] += a * f
 
 
 class Excitation:
@@ -400,128 +367,9 @@ def limiter_pattern(m, rng, cps, lim):
     return np.array(pat[:m] + [False] * pad), np.array(fac[:m] + [1.0] * pad)
 
 
-def build_events_sweep(e, rpm, amp, throttle, rng, misfire=0.0, sigma=0.08, jitter=0.006, rise_scale=1.5):
-    """Time-varying rpm (per-sample array); amp/throttle per-sample arrays. For one-shots."""
-    n = len(rpm)
-    nf = len(e["fires"])
-    ex = Excitation(n, nf)
-    cyc = cycle_deg(e)
-    theta = np.cumsum(rpm / 60.0 * 360.0 / SR)
-    ex.whine_phase = theta / 360.0 * e["teeth"]
-    nrow = 0
-    for j, ph in enumerate(e["fires"]):
-        cnt = np.floor((theta - ph) / cyc)
-        idx = np.nonzero(np.diff(cnt) > 0)[0]
-        for i in idx:
-            r = max(rpm[i], 60.0)
-            a = max(0.0, amp[i] * (1 + sigma * rng.normal()))
-            if rng.random() < misfire:
-                a *= 0.08
-            t = i + jitter * rng.normal() * SR * 60.0 / r
-            w = width_samples(e, e["blowdown"], r) * float(np.clip(rng.normal(1, 0.08), 0.7, 1.3))
-            ex.exhaust[j].append((t, a, w, nrow, float(np.exp(rng.normal(0, 0.35))), e["rise"] * rise_scale))
-            ti = t + e["intake_deg"] / 360.0 * SR * 60.0 / r
-            ex.intake.append((ti, throttle[i], width_samples(e, 150, r), nrow + 3, 0.6, 1.2))
-            ex.strike_t.append(t)
-            ex.strike_a.append(0.35 + 0.65 * min(1.0, a))
-            if e["stroke"] == 4 and e["valve"] > 0:
-                for vdeg, va in ((380, 1.0), (590, 0.8)):
-                    ex.tick_t.append(t + vdeg / 360.0 * SR * 60.0 / r)
-                    ex.tick_a.append(va)
-            nrow += 1
-    return ex
-
-
 # ====================================================================== the chain
 
 VALVE_MODES = ((2300, 0.0015, 1.0), (3600, 0.0010, 0.8), (5200, 0.0006, 0.35))
-
-
-def render(e, ex, par, noise, ref, irs, rush_noise=None, bed_noise=None):
-    n = ex.n
-    # --- exhaust: each cylinder through its own header, then summed (the shared system is in each IR)
-    x = np.zeros(n)
-    raw = np.zeros(n)
-    for j, ir in enumerate(irs):
-        xj = np.zeros(n)
-        add_pulses(xj, ex.exhaust[j], noise, par["rasp"])
-        raw += xj
-        x += signal.fftconvolve(xj, ir)[:n]
-    # pressure-dependent saturation: positive peaks steepen (even harmonics), then soft limiting
-    u = x / ref
-    u = u + e["asym"] * u * u
-    x = np.tanh(u * par["drive"]) * ref / par["drive"]
-    for f, q, g in e["muffler_peaks"]:
-        x = peaking(x, f, q, g)
-    x = lowpass(x, e["muffler_fc"], 2)
-    fire_hz = par.get("fire_hz", e["idle"] / 60.0 / (e["stroke"] / 2) * len(e["fires"]))
-    bh = e.get("bass_harm", 0) * min(1.0, max(0.0, (80.0 - fire_hz) / 40.0))
-    if bh > 0:
-        # large, slow pressure swings are not linear either: while the firing rate is below ~80 Hz, the pulse train
-        # clipped and rectified puts its 2nd-6th harmonics in the 90-450 Hz range (body on small speakers too)
-        lo = lowpass(x, 120, 2) / ref
-        h = np.abs(lo) + 0.5 * np.tanh(3.0 * lo)
-        x = x + bandpass(h, 90, 450, 2) * ref * bh
-    x = x + np.diff(x, prepend=x[0]) * (SR / (2 * np.pi * 1200))   # tailpipe radiation: +6 dB/oct above ~1.2 kHz
-    # leaked rasp: the high-frequency part of the blowdown turbulence that the packing does not stop
-    x += e["rasp_hf"] * highpass(raw, 2500) * (par["rasp"] / max(e["rasp"], 1e-6)) * ref * 4.0
-    # bark: the hard blowdown front and its turbulence, heard straight through the shell and packing (900 Hz-3 kHz)
-    if par.get("bark", 0) > 0:
-        x += par["bark"] * bandpass(raw, 900, 3000) * ref * 4.0
-
-    # --- intake
-    y = np.zeros(n)
-    add_pulses(y, ex.intake, noise, 0.5, sign=-1.0)
-    if rush_noise is not None:
-        env = np.abs(lowpass(y, 60, 1))
-        y += rush_noise[:n] * (0.15 + env / (np.max(env) + 1e-9)) * par["throttle"] * 0.35
-    y = comb(y, e["intake_len"], 0.55, 0.35, C_AIR)
-    y = bandpass(y, *e["intake_bp"])
-    y = np.tanh(y * 1.5 * par["throttle"] + y * 0.5) * 0.8         # airbox growl gets coarser when wide open
-
-    # --- mechanics
-    s = np.zeros(n)
-    add_clicks(s, ex.strike_t, ex.strike_a)
-    mech = modal(s, e["modes"]) * 40.0
-    if e["valve"] > 0:
-        v = np.zeros(n)
-        add_clicks(v, ex.tick_t, ex.tick_a)
-        mech += e["valve"] / e["mech"] * modal(v, VALVE_MODES) * 60.0
-    whine = np.sin(2 * np.pi * ex.whine_phase) + 0.35 * np.sin(4 * np.pi * ex.whine_phase)
-    if bed_noise is not None and e.get("bed", 0) > 0:
-        # continuous mechanical bed: cam chain, valve train, piston slap twice a revolution; rises with rpm
-        revs = ex.whine_phase / e["teeth"]
-        slap = 0.35 + 0.65 * np.abs(np.cos(2 * np.pi * revs)) ** 6   # clatter bunched at the dead centres
-        mech = mech + bed_noise[:n] * slap * (e["bed"] / e["mech"]) * par.get("bed", 0.0) * 6.0
-
-    out = x + e["intake"] * y * ref * 3.0 + e["mech"] * mech * ref + e["whine"] * whine * ref * 0.6
-    return highpass(out, 28, 2)
-
-
-def periodic_noise(rng, L, periods, lo=300, hi=3000):
-    """Noise that repeats every L samples (so loops stay seamless)."""
-    base = bandpass(np.tile(rng.normal(0, 1, L), 3), lo, hi)[L:2 * L]
-    return np.tile(base, periods)
-
-
-def render_loop(e, rpm, mode, ref, irs, rng):
-    seconds = ON_SECONDS if mode == "on" else LONG_SECONDS
-    m = max(8, int(round(seconds * rpm / 60.0 / (e["stroke"] / 2))))
-    periods = 3
-    ex, L, rpm_exact, starts = build_events_periodic(e, rpm, mode, m, periods, rng)
-    noise = noise_table(rng, m * len(e["fires"]) + 16)
-    par = mode_params(e, mode, rpm_exact)
-    par["rpm_frac"] = rpm_exact / e["redline"]
-    par["fire_hz"] = rpm_exact / 60.0 / (e["stroke"] / 2) * len(e["fires"])
-    y = render(e, ex, par, noise, ref, irs, periodic_noise(rng, L, periods), periodic_noise(rng, L, periods, 250, 1800))
-    seg = y[L:2 * L]   # second period: settled (IRs are 0.25 s) and away from the buffer ends
-    # check periodicity against the third period, minus the tail of the buffer
-    seam = np.max(np.abs(y[L:2 * L - SR // 2] - y[2 * L:3 * L - SR // 2])) / (np.max(np.abs(seg)) + 1e-12)
-    # start the loop START_DEG before cylinder 1 fires in cycle 0 (all layers share this crank angle)
-    P0 = L / m
-    start = int(round(-START_DEG / cycle_deg(e) * P0)) % L
-    loop = np.roll(seg, -start)
-    return loop, rpm_exact, seam, m
 
 
 def ref_level(e, irs, rng):
@@ -541,95 +389,6 @@ def ref_level(e, irs, rng):
 
 # ====================================================================== one-shots
 
-def env_curve(t, pts):
-    ts, vs = zip(*pts)
-    return np.interp(t, ts, vs)
-
-
-def cranking(e, base_rpm, dur, rng):
-    """Crank speed while the starter turns the engine over: it slows into every compression stroke and surges after."""
-    n = int(dur * SR)
-    rpm = np.zeros(n)
-    theta = 0.0
-    cyc = cycle_deg(e)
-    for i in range(n):
-        spin_up = min(1.0, i / (0.08 * SR))
-        comp = 0.0
-        for ph in e["fires"]:
-            a = (theta - ph) % cyc        # degrees since this cylinder's firing point; compression peaks just before it
-            to_tdc = cyc - a
-            comp = max(comp, float(np.exp(-((to_tdc - 15.0) / 30.0) ** 2)))
-        r = base_rpm * spin_up * (1.0 - 0.45 * comp) * (1 + 0.03 * rng.normal())
-        rpm[i] = max(r, 20.0)
-        theta += rpm[i] / 60.0 * 360.0 / SR
-    return rpm
-
-
-def render_start(e, ref, irs, rng):
-    dur = 2.1
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    idle, red = e["idle"], e["redline"]
-    out = np.zeros(n)
-    st = e["start"]
-    sputter = []
-    if st["kind"] == "kick":
-        catch = 0.30
-        rpm = env_curve(t, [(0, 0), (0.06, 420), (catch, 520), (catch + 0.06, 3200), (0.55, 0.52 * red),
-                            (0.85, 1.6 * idle), (1.25, idle), (dur, idle)])
-        k = np.zeros(n)
-        k[int(0.035 * SR)] = 1.0
-        out += modal(k, ((95, 0.05, 1.0), (240, 0.03, 0.6), (780, 0.015, 0.5), (2100, 0.006, 0.3))) * ref * 3.0
-    else:
-        catch = 0.70
-        crank = cranking(e, st["crank"], catch + 0.05, rng)
-        after = env_curve(t, [(catch + 0.05, st["crank"]), (catch + 0.13, 2600), (1.0, 0.40 * red),
-                              (1.3, 1.4 * idle), (1.65, idle), (dur, idle)])
-        rpm = np.concatenate([crank, after[len(crank):]])
-        # starter motor: armature whine and commutator buzz, both following the crank speed through the reduction
-        stw = t < catch + 0.04
-        motor = np.cumsum(np.where(stw, rpm * st["ratio"] / 60.0, 0) / SR)
-        whine = np.sin(2 * np.pi * st["slots"] * motor) + 0.5 * np.sin(2 * np.pi * 2 * st["slots"] * motor)
-        buzz = signal.sawtooth(2 * np.pi * 2 * motor)
-        hiss = bandpass(rng.normal(0, 1, n), 2000, 7000) * 0.15
-        m_env = np.clip(t / 0.03, 0, 1) * np.clip((catch + 0.04 - t) / 0.04, 0, 1)
-        load = 0.7 + 0.3 * (1 - np.minimum(1.0, rpm / max(1.0, st["crank"])))   # the motor works harder into compression
-        mot = (0.5 * whine + st["motor_q"] * 0.4 * buzz + hiss) * load * m_env
-        out += bandpass(mot, 120, 6000) * ref * 0.10
-        sputter = [catch - 0.17, catch - 0.07]   # weak, incomplete combustions just before it catches
-    fired = (t > catch).astype(float)
-    amp = fired * env_curve(t, [(0, 0.03), (catch, 0.05), (catch + 0.01, 0.9), (0.95, 0.7), (1.35, e["idle_amp"]),
-                                (dur, e["idle_amp"])]) + (1 - fired) * 0.05
-    for s0 in sputter:
-        amp = amp + 0.35 * np.exp(-((t - s0) / 0.02) ** 2)
-    thr = env_curve(t, [(0, 0.05), (catch, 0.1), (catch + 0.05, 0.9), (0.95, 0.3), (1.35, 0.25), (dur, 0.25)])
-    ex = build_events_sweep(e, rpm, amp, thr, rng, sigma=0.15, jitter=0.01)
-    noise = noise_table(rng, sum(len(x) for x in ex.exhaust) + 8)
-    par = dict(rasp=e["rasp"], drive=e["drive"], throttle=0.6)
-    out += render(e, ex, par, noise, ref, irs)
-    return out * np.clip((dur - t) / 0.45, 0, 1)
-
-
-def render_stop(e, ref, irs, rng):
-    dur = 1.4
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    idle = e["idle"]
-    rpm = env_curve(t, [(0, idle), (0.12, idle * 0.9), (0.55, idle * 0.45), (0.85, idle * 0.15), (1.0, 0), (dur, 0)])
-    amp = env_curve(t, [(0, e["idle_amp"]), (0.15, 0.8 * e["idle_amp"]), (0.5, 0.45 * e["idle_amp"]),
-                        (0.8, 0.2 * e["idle_amp"]), (1.0, 0.0), (dur, 0)])
-    ex = build_events_sweep(e, rpm, amp, np.full(n, 0.15), rng, misfire=0.35, sigma=0.4, jitter=0.02, rise_scale=2.5)
-    noise = noise_table(rng, sum(len(x) for x in ex.exhaust) + 8)
-    par = dict(rasp=e["rasp"] * 0.6, drive=1.0, throttle=0.15)
-    out = render(e, ex, par, noise, ref, irs)
-    # the last compression rocks the crank back, the engine shudders on its mounts and the chassis settles
-    k = np.zeros(n)
-    k[int(0.98 * SR)] = 1.0
-    k[int(1.05 * SR)] = -0.45
-    out += modal(k, ((70, 0.07, 1.0), (180, 0.035, 0.6), (520, 0.012, 0.3))) * ref * 1.2
-    return out * np.clip(t / 0.01, 0, 1)
-
-
 POP_KINDS = (
     # (events, rise ms, width samples, rasp, gap s, where in the system it lights off: 0 = header .. 1 = tail)
     # peak: the file's peak level (each pop is set to it; the game scales by its own random volume)
@@ -638,36 +397,6 @@ POP_KINDS = (
     dict(count=6, rise=(0.03, 0.10), width=(4, 9), rasp=(1.8, 2.6), gap=(0.006, 0.02), at=0.7, peak=0.4),   # crackle
     dict(count=3, rise=(0.06, 0.15), width=(14, 24), rasp=(1.0, 1.5), gap=(0.03, 0.08), at=0.2, peak=0.55), # double bang
 )
-
-
-def pop_ir(e, at):
-    """Exhaust IR from a point part way down the system (an afterfire lights off in the pipe, not at the port)."""
-    sec = e["headers"][0] + e["system"]
-    k = min(len(sec) - 1, int(round(at * (len(sec) - 1))))
-    return lowpass(tube_ir(sec[k:], e["c_gas"], 0.3, e["r_end"], e["loss"]), e["ir_fc"] * 1.3, 2)
-
-
-def render_pop(e, ref, irs, rng, variant):
-    """Afterfire on the overrun: unburnt mixture lighting off in the hot pipe: a short, violent pressure spike (not a
-    combustion blowdown). Each variant is a different event: a single crack, a dull thud further down the pipe, a
-    crackle of small bangs near the end, a double bang. Starts 3 ms into the file."""
-    dur = 0.4
-    n = int(dur * SR)
-    k = POP_KINDS[variant % len(POP_KINDS)]
-    x = np.zeros(n)
-    noise = noise_table(rng, k["count"] + 2)
-    t0 = 0.003
-    ev = []
-    for i in range(k["count"]):
-        a = (1.0 if i == 0 else rng.uniform(0.35, 0.9)) * rng.uniform(0.8, 1.2)
-        ev.append((t0 * SR, a, rng.uniform(*k["width"]), i, rng.uniform(*k["rasp"]), rng.uniform(*k["rise"])))
-        t0 += rng.uniform(*k["gap"])
-    add_pulses(x, ev, noise, 1.0)
-    y = signal.fftconvolve(x, pop_ir(e, k["at"]))[:n]
-    y = np.tanh(y / ref * 3.0) * ref / 3.0
-    y = lowpass(y, min(7000, e["muffler_fc"] * 2.0), 2)
-    y = y + np.diff(y, prepend=0) * (SR / (2 * np.pi * 1200))
-    return highpass(y, 60, 2) * np.clip((dur - np.arange(n) / SR) / 0.1, 0, 1)
 
 
 SHIFT_PEAK = 0.2   # the gear change is a muted thunk under the engine, not a click (was 0.35)
@@ -714,81 +443,18 @@ def rms(x):
     return float(np.sqrt(np.mean(x ** 2)))
 
 
-def level_db(e, layer):
-    """Loudness of a loop in dB re the top on-load loop. On-load rises by `span` from the lowest to the highest band,
-    a share `pipe` of it as the engine comes into its powerband; overrun sits `off` below the top and falls `off_span`
-    towards the bottom; idle is `idle` below the lowest on-load loop."""
-    lv = e["level"]
-    lo, hi = e["on"][0], e["on"][-1]
-
-    def x(r):
-        return min(1.0, max(0.0, np.log(r / lo) / np.log(hi / lo)))
-
-    def on(r):
-        pb = smoothstep(e["powerband"][0], e["powerband"][1], r / e["redline"])
-        return -lv["span"] * (1 - ((1 - lv["pipe"]) * x(r) + lv["pipe"] * pb))
-    if layer == "idle":
-        return on(lo) + lv["idle"]
-    if layer == "limiter":
-        return lv["limiter"]
-    kind, r = layer.split("-")
-    return on(float(r)) if kind == "on" else lv["off"] - lv["off_span"] * (1 - x(float(r)))
-
-
 def build(name):
+    """The gear change of one vehicle. Its loudness reference is the synthesised top on-load loop (ref_level), so the
+    thunk keeps the same weight under every engine. Loops, start, stop and pops come from tools/esim_engine.py."""
     e = ENGINES[name]
     rng = np.random.default_rng(e["seed"])
     irs = exhaust_irs(e)
     ref = ref_level(e, irs, rng)
-    if e.get("recorded"):
-        # its loops, start, stop and pops come from tools/esim_engine.py (Engine Simulator; the pops go through the
-        # same exhaust response as the engine); only the gear change is made here
-        d = os.path.join(OUT, name)
-        z = render_shift(e, ref, rng)
-        write(os.path.join(d, "shift.ogg"), z * (SHIFT_PEAK / np.max(np.abs(z))))
-        print(f"== {name}: rendered engine, wrote the gear change only")
-        return {}
-    loops = {}
-    for r in e["on"]:
-        loops[f"on-{r}"] = render_loop(e, r, "on", ref, irs, rng)
-    for r in e["off"]:
-        loops[f"off-{r}"] = render_loop(e, r, "off", ref, irs, rng)
-    loops["idle"] = render_loop(e, e["idle"], "idle", ref, irs, rng)
-    loops["limiter"] = render_loop(e, e["redline"], "limiter", ref, irs, rng)
-    shots = {"start": render_start(e, ref, irs, rng), "stop": render_stop(e, ref, irs, rng), "shift": render_shift(e, ref, rng)}
-    for i in range(4):
-        shots[f"pop{i + 1}"] = render_pop(e, ref, irs, rng, i)
-
-    # Level staging: every loop gets an explicit loudness (level_db), the top on-load loop at RMS 0.2; the odd spike
-    # (misfire re-light, pop) is soft-limited below -1.5 dBFS (memoryless: loops stay seamless). One-shots share the
-    # top loop's gain; the gear change is set to a -9 dBFS peak.
-    top = rms(loops[f"on-{e['on'][-1]}"][0])
-    gains = {k: 0.2 * 10 ** (level_db(e, k) / 20) / rms(v[0]) for k, v in loops.items()}
-    g = 0.2 / top
     d = os.path.join(OUT, name)
     os.makedirs(d, exist_ok=True)
-    for f in os.listdir(d):
-        if f.endswith(".ogg"):
-            os.remove(os.path.join(d, f))
-    report = {}
-    for k, (y, rpm_exact, seam, m) in loops.items():
-        z = softlimit(y * gains[k])
-        write(os.path.join(d, k + ".ogg"), z)
-        report[k] = dict(rpm=round(rpm_exact, 1), cycles=m, rms=round(rms(z), 4), peak=round(float(np.max(np.abs(z))), 3),
-                         seam=float(f"{seam:.1e}"), seconds=round(len(z) / SR, 3))
-    for k, y in shots.items():
-        if k == "shift":
-            z = y * (SHIFT_PEAK / np.max(np.abs(y)))
-        elif k.startswith("pop"):
-            z = y * (POP_KINDS[(int(k[3:]) - 1) % len(POP_KINDS)]["peak"] / np.max(np.abs(y)))
-        else:
-            z = softlimit(y * g)
-        write(os.path.join(d, k + ".ogg"), z)
-        report[k] = dict(rms=round(rms(z), 4), peak=round(float(np.max(np.abs(z))), 3), seconds=round(len(z) / SR, 3))
-    print(f"== {name}  (idle {e['idle']}, redline {e['redline']}, on {list(e['on'])}, off {list(e['off'])})")
-    for k, v in report.items():
-        print(f"  {k:12s} {v}")
-    return report
+    z = render_shift(e, ref, rng)
+    write(os.path.join(d, "shift.ogg"), z * (SHIFT_PEAK / np.max(np.abs(z))))
+    print(f"== {name}: wrote the gear change")
 
 
 # ====================================================================== analysis

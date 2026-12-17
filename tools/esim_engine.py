@@ -688,7 +688,7 @@ def _pair(out, ka, kb, at):
     """Correlation of loops ka and kb both pitched to `at` rpm, averaged over XF_OFFSETS relative positions (the loops
     hold different numbers of cycles, so in the game their relative position drifts by whole cycles as they wrap),
     and the RMS of kb over ka's."""
-    (xa, ca, ra), (xb, cb, rb) = out[ka], out[kb]
+    (xa, _, ra), (xb, cb, rb) = out[ka], out[kb]
     n = 2 * SR
     x = _play(xa, at / ra, n)
     rr = []
