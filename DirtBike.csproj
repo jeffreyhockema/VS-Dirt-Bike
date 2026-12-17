@@ -61,7 +61,7 @@
     <Compile Include="sim\DirtBike.Sim\*.cs" />
   </ItemGroup>
 
-  <!-- Package the mod: bin\<Configuration>\dirtbike_<version>.zip containing modinfo.json, the dll and assets/ -->
+  <!-- Package the mod: bin\<Configuration>\dirtbike_<version>.zip containing modinfo.json, the dll, assets/ and the licences -->
   <Target Name="PackageMod" AfterTargets="Build">
     <PropertyGroup>
       <ModStage>$(MSBuildProjectDirectory)\obj\modstage</ModStage>
@@ -71,7 +71,7 @@
       <ModAssets Include="assets\**\*.*" />
     </ItemGroup>
     <RemoveDir Directories="$(ModStage)" />
-    <Copy SourceFiles="modinfo.json;modicon.png;$(OutputPath)DirtBike.dll;$(OutputPath)DirtBike.pdb" DestinationFolder="$(ModStage)" />
+    <Copy SourceFiles="modinfo.json;modicon.png;LICENSE;LICENSE-CONTENT;CREDITS.md;$(OutputPath)DirtBike.dll;$(OutputPath)DirtBike.pdb" DestinationFolder="$(ModStage)" />
     <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(ModStage)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
     <ItemGroup>
       <OldZips Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\dirtbike_*.zip" />

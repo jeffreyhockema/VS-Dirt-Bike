@@ -197,7 +197,7 @@ def build(img_base, links):
         "Engine sounds are rendered with Engine Simulator by AngeTheGreat (MIT licence), including its exhaust impulse responses, and "
         "tone-matched to \"Quad - Accelerations\" by Joseph Sardin, BigSoundBank.com (CC0).",
         "The screenshots are in-game, at golden hour, with stand-in riders.",
-    ] + ([f'Source code and issue tracker on <a style="color: #9a6f14; font-weight: 600;" href="{links}" target="_blank" rel="noopener">GitHub</a>.'] if links else []) + [
+    ] + ([f'Open source (<a style="color: #9a6f14; font-weight: 600;" href="{links}" target="_blank" rel="noopener">GitHub</a>): the code is GPL-3.0, and the models, textures, sounds and text are CC BY-SA 4.0. Third-party credits are in <code>CREDITS.md</code> inside the download.'] if links else []) + [
         "Yes, this was \"Built by AI\", but it didn't do it alone.",
     ]
     out.append(f'<div style="{BOX}">\n<div style="{HEAD}">Notes and credits</div>\n<div style="padding: 16px 20px 10px;">\n' + ul(notes)
